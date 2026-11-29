@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=cbac51779c043a3fafa7aa8c07ef2fbf6c6f856ba528bed62759615471499f5e -->
+<!-- phil-dev source-sha256=bf64c04352db5df0add707f864465dbc7563d6466a58177974dee399db3d8a78 -->
 # Points d'extension
 
 Ce qu'une application implémente, remplace, configure ou utilise. Les ports et leurs invariants sont ceux de
@@ -23,6 +23,7 @@ Chacun est un alias que l'application fait pointer vers un service à elle — v
 | `tolerance`, `audience` | L'écart permis entre un horodatage et l'horloge, et le nom du récepteur |
 | `connection` | Là où les identifiants traités sont gardés ; `null` pour un stockage propre à l'application |
 | `allow_private_networks`, `allow_plain_http` | Si les livraisons peuvent aller vers des adresses privées et en HTTP simple — pour des récepteurs auxquels l'application elle-même fait confiance |
+| `webhook_transport` | Si le `webhook.transport` du composant Webhook signe selon Standard Webhooks, avec `symfony/webhook` |
 
 ## Services
 
@@ -31,3 +32,4 @@ Chacun est un alias que l'application fait pointer vers un service à elle — v
 | Un argument de contrôleur typé `VerifiedWebhook` | La livraison, vérifiée avant que le contrôleur ne s'exécute — voyez [Réception](receiving.md) |
 | `Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender` | Envoie une livraison signée par `http_client` ; public — voyez [Envoi](sending.md) |
 | `Phil\StandardWebhooks\WebhookReceiver` | Vérifie une livraison que l'application lit elle-même ; public |
+| `webhook.transport`, avec `webhook_transport: true` | Le transport du composant Webhook, signé et protégé par le bundle ; ses abonnés portent `StandardWebhooksRequestSigner::SUBSCRIBER_SECRET` — voyez [Envoi](sending.md#par-le-composant-webhook) |

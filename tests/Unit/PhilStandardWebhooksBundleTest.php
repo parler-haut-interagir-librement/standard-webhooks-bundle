@@ -18,6 +18,9 @@ use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\DbalProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaListener;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
+use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
+use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardWebhookClientPass;
+use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
 use Phil\StandardWebhooksBundle\PhilStandardWebhooksBundle;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -28,6 +31,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Extension\ExtensionInterface;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Webhook\Server\TransportInterface;
 
 #[CoversClass(PhilStandardWebhooksBundle::class)]
 final class PhilStandardWebhooksBundleTest extends TestCase
@@ -107,6 +111,43 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         }
 
         self::assertSame(['a'], [] === $this->load([['audience' => 'a']])->getDefinition(WebhookReceiver::class)->getArguments() ? [] : [$this->load([['audience' => 'a']])->getDefinition(WebhookReceiver::class)->getArgument(2)]);
+    }
+
+    public function testTheWebhookTransportIsAcceptedWhileSymfonyWebhookIsInstalled(): void
+    {
+        self::assertTrue(interface_exists(TransportInterface::class));
+
+        foreach ([true, false] as $enabled) {
+            self::assertInstanceOf(ContainerBuilder::class, $this->load([['webhook_transport' => $enabled]]));
+        }
+    }
+
+    public function testTheWebhookComponentIsLeftAloneByDefault(): void
+    {
+        $container = $this->load([]);
+
+        self::assertFalse($container->hasDefinition(StandardWebhooksRequestSigner::class));
+        self::assertFalse($container->hasDefinition(GuardedWebhookTransport::class));
+        self::assertFalse($container->hasParameter(GuardWebhookClientPass::PARAMETER));
+    }
+
+    public function testTheWebhookTransportDecoratesTheComponentsServices(): void
+    {
+        $container = $this->load([['webhook_transport' => true, 'allow_plain_http' => true, 'allow_localhost' => true]]);
+
+        $signer = $container->getDefinition(StandardWebhooksRequestSigner::class);
+        self::assertSame(['webhook.signer', null, 0], $signer->getDecoratedService());
+        self::assertEquals([new Reference(Signer::class), new Reference(SigningKeys::class), new Reference('clock')], $signer->getArguments());
+
+        $transport = $container->getDefinition(GuardedWebhookTransport::class);
+        self::assertSame(['webhook.transport', null, 0], $transport->getDecoratedService());
+        self::assertSame([['within' => 'webhook.transport.traceable']], $transport->getTag('container.decoration_order'));
+        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => true, '$allowLocalhost' => true], $transport->getArguments());
+        self::assertTrue($container->getParameter(GuardWebhookClientPass::PARAMETER), "The component's client is guarded against private networks by default.");
+
+        $open = $this->load([['webhook_transport' => true, 'allow_private_networks' => true]]);
+        self::assertFalse($open->getParameter(GuardWebhookClientPass::PARAMETER));
+        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => false, '$allowLocalhost' => false], $open->getDefinition(GuardedWebhookTransport::class)->getArguments());
     }
 
     /**

@@ -10,6 +10,7 @@
 | `symfony/http-client` | optional | `WebhookSender` |
 | `doctrine/dbal`, `doctrine/orm`, DoctrineBundle | optional | The processed ids in a table |
 | `symfony/console` | optional | `phil:standard-webhooks:generate-key` |
+| `symfony/webhook` | optional | Deliveries of `webhook.transport` signed by the bundle, with `webhook_transport: true` |
 
 ```bash
 composer require phil/standard-webhooks-bundle:^0.1@dev

@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=8471630197ec1d5c4127c51c4d2101b7be1a44d6c4e5d39e91c09386740d6543 -->
+<!-- phil-dev source-sha256=67d5ead8a87a7ef3adf63a1fd9d60ab465d09231f07032963865f8760301338a -->
 # Installation
 
 | Prérequis | Contrainte | Pourquoi |
@@ -11,6 +11,7 @@
 | `symfony/http-client` | facultatif | `WebhookSender` |
 | `doctrine/dbal`, `doctrine/orm`, DoctrineBundle | facultatif | Les identifiants traités dans une table |
 | `symfony/console` | facultatif | `phil:standard-webhooks:generate-key` |
+| `symfony/webhook` | facultatif | Les livraisons de `webhook.transport` signées par le bundle, avec `webhook_transport: true` |
 
 ```bash
 composer require phil/standard-webhooks-bundle:^0.1@dev

@@ -27,6 +27,9 @@ phil_standard_webhooks:
     allow_plain_http: false
     # Whether deliveries may go to localhost or under .localhost, with allow_private_networks. false when left out.
     allow_localhost: false
+    # Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and
+    # sends where WebhookSender sends, under the same allow_* options. false when left out.
+    webhook_transport: false
 ```
 
 Every key is optional: an application that only receives configures no signing key, one that only sends no
@@ -40,7 +43,8 @@ is the configured receiver, the one sender its keys verify, under which its ids 
 
 `allow_private_networks` and `allow_plain_http` guard the sender against server-side request forgery
 ([sending.md](sending.md#receiver-urls-given-by-others)). Turn them on only for receivers the application itself
-trusts, such as a test kernel at `http://localhost` with `allow_localhost`.
+trusts, such as a test kernel at `http://localhost` with `allow_localhost`. With `webhook_transport: true`, they
+guard the deliveries of `webhook.transport` the same way ([sending.md](sending.md#through-the-webhook-component)).
 
 | Refused at build time | Message |
 |---|---|
@@ -49,6 +53,7 @@ trusts, such as a test kernel at `http://localhost` with `allow_localhost`.
 | `tolerance: 0` | `Should be greater than or equal to 1` |
 | `max_body_bytes: 0` | `Should be greater than or equal to 1` |
 | `receiver: 'shop partner'`, or longer than 64 bytes | `The receiver is a name of 1 to 64 letters, digits, "_", "." or "-"` |
+| `webhook_transport: true` without `symfony/webhook` | `Signing the deliveries of webhook.transport needs symfony/webhook` |
 
 ## Generating keys
 
@@ -68,6 +73,9 @@ The command prints the keys once and keeps nothing: put the secret in the applic
 | `Phil\StandardWebhooks\Signer`, `Phil\StandardWebhooks\Verifier` | The library's own |
 | `Phil\StandardWebhooksBundle\Application\SigningKeys` | The configured signing keys |
 | `Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender` | Public; over the `http_client` service |
+| `Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner` | With `webhook_transport: true`; decorates `webhook.signer` |
+| `Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport` | With `webhook_transport: true`; decorates `webhook.transport`, inside the component's recording for tests |
+| `phil_standard_webhooks.webhook_http_client` | With `webhook_transport: true` and without `allow_private_networks`; the transport's HTTP client in `NoPrivateNetworkHttpClient` |
 | `Phil\StandardWebhooks\ProcessedWebhookRepository` | Public; an alias of `DbalProcessedWebhooks`, with a connection and the configured `receiver` |
 
 ## Keys that change

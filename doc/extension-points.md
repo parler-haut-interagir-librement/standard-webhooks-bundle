@@ -22,6 +22,7 @@ Each is an alias that the application points at a service of its own — see
 | `tolerance`, `audience` | How far a timestamp may be from the clock, and the receiver's name |
 | `connection` | Where processed ids are kept; `null` for a store of the application's own |
 | `allow_private_networks`, `allow_plain_http` | Whether deliveries may go to private addresses and plain HTTP — for receivers the application itself trusts |
+| `webhook_transport` | Whether the Webhook component's `webhook.transport` signs per Standard Webhooks, with `symfony/webhook` |
 
 ## Services
 
@@ -30,3 +31,4 @@ Each is an alias that the application points at a service of its own — see
 | A controller argument typed `VerifiedWebhook` | The delivery, verified before the controller runs — see [Receiving](receiving.md) |
 | `Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender` | Sends a signed delivery over `http_client`; public — see [Sending](sending.md) |
 | `Phil\StandardWebhooks\WebhookReceiver` | Verifies a delivery the application reads itself; public |
+| `webhook.transport`, with `webhook_transport: true` | The Webhook component's transport, signed and guarded by the bundle; its subscribers carry `StandardWebhooksRequestSigner::SUBSCRIBER_SECRET` — see [Sending](sending.md#through-the-webhook-component) |

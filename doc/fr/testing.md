@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=a2f54073cdf5d44d7bbb98780d743b86d361e6836daf9026c20dcb257a8bc7a8 -->
+<!-- phil-dev source-sha256=93c5b7ce3d96af394cdfe05851237e9ac014faaa3b1114c826f4dbc7a8f046c1 -->
 # Tests
 
 | Domaine | Ce qui est couvert |
@@ -8,12 +8,15 @@
 | `VerifiedWebhookResolver` | L'argument vérifié, les autres arguments laissés tranquilles, `400` et `401` avec la raison |
 | `WebhookSender`, `DeliveryFailed` | Les en-têtes, les signatures par chaque clé, l'identifiant d'une nouvelle tentative, les bornes de `2xx`, aucune réponse, aucun client |
 | `DbalProcessedWebhooks`, `ProcessedWebhookTable`, l'écouteur de schéma | Une revendication unique en UTC, les purges, l'insertion propre à chaque plateforme, la table sur sa propre connexion, la collation binaire sur MySQL et MariaDB |
+| `StandardWebhooksRequestSigner` | Les signatures par chaque clé, l'identifiant de l'événement, les en-têtes de signature remplacés quelle que soit la casse, le secret propre d'un abonné refusé sans être répété, aucun corps, aucune clé |
+| `GuardedWebhookTransport`, `GuardWebhookClientPass` | L'URL canonique, chaque URL refusée avant toute requête, les bornes de `2xx`, aucune réponse sans le secret du récepteur ; le client protégé ou laissé tel quel |
 | `GenerateKeyCommand` | Les deux schémas, un autre refusé |
 
 Une suite fonctionnelle démarre un noyau avec FrameworkBundle, DoctrineBundle sur SQLite et le bundle, un point de
 terminaison dont le contrôleur prend un `VerifiedWebhook`, et un client HTTP qui remet chaque requête au même noyau.
 `WebhookEndpointTest` envoie avec `WebhookSender` et reçoit — les deux schémas, une clé trouvée au rechargement, une
-nouvelle tentative traitée une fois, chaque refus — ; `ConfigurationTest` démarre et refuse. Quand le paquet est
+nouvelle tentative traitée une fois, chaque refus — ; `WebhookTransportTest` envoie par le `webhook.transport` du composant Webhook et vérifie les
+livraisons avec le `WebhookAssertionsTrait` de FrameworkBundle ; `ConfigurationTest` démarre et refuse. Quand le paquet est
 installé seul, là où FrameworkBundle est un prérequis de développement, la suite est sautée.
 
 ```sh

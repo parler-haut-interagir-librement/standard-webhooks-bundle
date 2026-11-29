@@ -27,6 +27,12 @@ or has a URL the sender refuses. `DeliveryFailed::$retryable` says which: a `4xx
 same delivery fails the same way; a `5xx` or no answer is worth retrying, with the same id, on the application's
 schedule — a Messenger retry strategy, an outbox and a scheduler —, within the receiver's deduplication window.
 
+A receiver's URL often holds the receiver's own secret, in its path or its query, and the HTTP client writes the URL
+into its transport errors. The message of a `DeliveryFailed` therefore keeps each URL as its origin alone —
+`https://hooks.example.com`, with the port when there is one —, on one line of at most 500 characters, and the
+transport error is not its previous exception: `DeliveryFailed::$cause` names its class. A log or a failed Messenger
+message keeps the failure without the receiver's secret.
+
 ## Receiver URLs given by others
 
 A receiver's URL is usually registered by a third party — a subscriber, a partner shop. Posted to as given, it would
@@ -52,3 +58,66 @@ the URL: it names the status or the transport error, which is what an internal s
 
 Without the `http_client` service (`framework.http_client`), `send()` throws a `LogicException`; without a signing
 key, too.
+
+## Through the Webhook component
+
+Symfony's Webhook component sends a `RemoteEvent` to a `Subscriber` through its `webhook.transport` service, directly
+or queued as a `SendWebhookMessage` for Messenger. With `webhook_transport: true` and `symfony/webhook` installed, the
+bundle signs those deliveries too, per Standard Webhooks, with the same `signing_keys`:
+
+```yaml
+phil_standard_webhooks:
+    signing_keys: ['%env(WEBHOOK_SIGNING_KEY)%']
+    webhook_transport: true
+
+webhook:
+    # the event's name in the body, under "type", which the signature covers
+    signature_format: standard
+```
+
+```php
+use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
+use Symfony\Component\RemoteEvent\RemoteEvent;
+use Symfony\Component\Webhook\Messenger\SendWebhookMessage;
+use Symfony\Component\Webhook\Subscriber;
+
+$subscriber = new Subscriber('https://shop.example/webhooks', StandardWebhooksRequestSigner::SUBSCRIBER_SECRET);
+$event = new RemoteEvent('invoice.paid', 'msg_2Lh7Xk', ['timestamp' => $now->format(DATE_RFC3339), 'data' => ['id' => 'inv_1']]);
+
+$bus->dispatch(new SendWebhookMessage($subscriber, $event));   // or $transport->send($subscriber, $event)
+```
+
+The component's own services are decorated, not replaced:
+
+- its `webhook.signer` gives way to `StandardWebhooksRequestSigner`, which signs the body the component serialized
+  with every configured signing key, at the clock's time, with the event's id as `webhook-id`: the same id on every
+  attempt of one event, which the receiver's deduplication absorbs. The three signature headers replace any header of
+  the same name, whatever its case; the request follows no redirect and waits ten seconds at most;
+- its `webhook.transport` is wrapped, closest to the HTTP client, in `GuardedWebhookTransport`, which refuses the URLs
+  `WebhookSender` refuses, under the same `allow_plain_http` and `allow_localhost`, and fails with the same
+  `DeliveryFailed`: an answer outside `2xx` gives its status, no answer the transport error with each URL cut to its
+  origin;
+- the HTTP client of the transport is wrapped in `NoPrivateNetworkHttpClient` unless `allow_private_networks: true`,
+  or unless the component already guards it with `webhook.no_private_network`.
+
+**The subscriber's secret is never a key.** A `SendWebhookMessage` travels serialized through the Messenger transport,
+subscriber and secret included: every subscriber is given `StandardWebhooksRequestSigner::SUBSCRIBER_SECRET`, a name
+that says the deliveries are signed with `signing_keys`, and any other secret is refused with a `LogicException` that
+does not repeat it. The event's id must be a webhook id (`WebhookId`), checked before any request.
+
+The component records each delivery for tests before the guard sees it, so that `WebhookAssertionsTrait`'s
+`assertWebhookSent()` and `assertWebhookCount()` see every delivery sent, the refused ones included.
+
+### Which one to use
+
+| | `WebhookSender` | `webhook.transport` |
+|---|---|---|
+| Needs | `symfony/http-client` | `symfony/webhook`, `webhook_transport: true` |
+| Input | The exact bytes to sign and send | A `RemoteEvent`, serialized to JSON by the component |
+| Delivery id | Generated, or the first attempt's for a retry | The event's id |
+| Retries | The application's schedule, from `DeliveryFailed::$retryable` | Messenger's retry strategy for `SendWebhookMessage` |
+| Test assertions | The HTTP client's | `WebhookAssertionsTrait` |
+
+Use `WebhookSender` when the application builds the body itself, needs other headers, or retries on a schedule of
+its own; use `webhook.transport` when deliveries already go through Messenger, or to assert them with the component's
+test assertions. Both may be used side by side: they share the keys and the guard.

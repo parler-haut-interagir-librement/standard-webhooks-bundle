@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=5c15001c4ae1707d613fe1a7e0a3584b8fe1db0f8d235335d504d1e957e98bfd -->
+<!-- phil-dev source-sha256=fa9de719687f082fa31ddfb4a3fb59b2a123344610a0413ed86717ad2cb50515 -->
 # Référence
 
 | Type | Genre | Rôle |
@@ -8,7 +8,10 @@
 | `Application\Library` | `final class` | Les types de la bibliothèque qu'enregistre le bundle, par nom |
 | `Infrastructure\Http\VerifiedWebhookResolver` | résolveur d'arguments de contrôleur | Un argument `VerifiedWebhook`, vérifié ; `413`, `400` ou `401` ; le corps borné avant d'être lu en entier ; le récepteur construit seulement pour un tel argument |
 | `Infrastructure\Http\WebhookSender` | service | Une tentative signée par le client HTTP de Symfony, vers des URL `https` hors des réseaux privés, sauf permission |
-| `Infrastructure\Http\DeliveryFailed` | exception, une `WebhookException` | Une livraison non confirmée ou refusée : son identifiant, l'état s'il y en a un, et si elle est `retryable` |
+| `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` de `symfony/webhook` | À la place de `webhook.signer` : le corps sérialisé, signé avec les clés configurées et l'identifiant de l'événement ; `SUBSCRIBER_SECRET`, le seul secret donné à un abonné |
+| `Infrastructure\Webhook\GuardedWebhookTransport` | `TransportInterface` de `symfony/webhook` | Autour de `webhook.transport` : les URL que `WebhookSender` refuse, refusées ; les échecs en `DeliveryFailed` |
+| `Infrastructure\Webhook\GuardWebhookClientPass` | passe de compilation | Le client HTTP de `webhook.transport` dans `NoPrivateNetworkHttpClient`, sauf si les réseaux privés sont permis ou si le composant le protège |
+| `Infrastructure\Http\DeliveryFailed` | exception, une `WebhookException` | Une livraison non confirmée ou refusée : son identifiant, l'état s'il y en a un, si elle est `retryable`, et la `cause`, la classe d'une erreur de transport |
 | `Infrastructure\Doctrine\DbalProcessedWebhooks` | `ProcessedWebhookRepository` | Les identifiants traités d'un récepteur dans leur table ; `forReceiver()`, `purge()` |
 | `Infrastructure\Doctrine\ProcessedWebhookTable` | schéma | `phil_standard_webhooks_processed`, à clé le récepteur et l'identifiant |
 | `Infrastructure\Doctrine\ProcessedWebhookSchemaListener` | écouteur Doctrine | La table dans le schéma de l'ORM |

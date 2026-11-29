@@ -4,6 +4,31 @@ All notable changes to `phil/standard-webhooks-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.3.0-alpha - 2026-11-29
+
+### Added
+
+- `webhook_transport`, `false` by default: with `symfony/webhook`, the Webhook component's `webhook.transport` signs
+  per Standard Webhooks with `signing_keys`, so that deliveries go through `SendWebhookMessage` and Messenger, and
+  `WebhookAssertionsTrait` sees them in tests. `StandardWebhooksRequestSigner` decorates `webhook.signer`, with the
+  event's id as `webhook-id`; a subscriber is given `StandardWebhooksRequestSigner::SUBSCRIBER_SECRET`, never a key,
+  and any other secret is refused without being repeated. `GuardedWebhookTransport` decorates `webhook.transport` and
+  refuses the URLs `WebhookSender` refuses, under the same `allow_plain_http` and `allow_localhost`, with the same
+  `DeliveryFailed`; `GuardWebhookClientPass` wraps its HTTP client in `NoPrivateNetworkHttpClient` unless
+  `allow_private_networks`. Without `symfony/webhook`, `webhook_transport: true` is refused at build time.
+
+### Security
+
+- `DeliveryFailed` for a delivery that was not answered keeps each URL of the transport error as its origin alone
+  (scheme, host and port), on one line of at most 500 characters, and no longer holds the transport error as its
+  previous exception: the new `DeliveryFailed::$cause` names its class. A receiver's secret in the path or the query
+  of its URL, which the HTTP client writes into its errors, no longer reaches a log or a failed Messenger message.
+
+### Changed
+
+- The development requirements ask for the latest minor of each dependency (`doctrine/orm` 3.8, `doctrine/dbal` 4.6,
+  `doctrine/doctrine-bundle` 3.4, `symfony/http-client-contracts` 3.8).
+
 ## 0.2.0-alpha - 2026-11-20
 
 The processed ids are keyed by the receiver and the id, a change of the table to

@@ -7,12 +7,15 @@
 | `VerifiedWebhookResolver` | The verified argument, other arguments left alone, `400` and `401` with the reason |
 | `WebhookSender`, `DeliveryFailed` | Headers, signatures by every key, a retry's id, the `2xx` bounds, no answer, no client |
 | `DbalProcessedWebhooks`, `ProcessedWebhookTable`, the schema listener | Claims once in UTC, purges, each platform's insert, the table on its own connection, the binary collation on MySQL and MariaDB |
+| `StandardWebhooksRequestSigner` | Signatures by every key, the event's id, the signature headers replaced in any case, a subscriber's own secret refused unrepeated, no body, no key |
+| `GuardedWebhookTransport`, `GuardWebhookClientPass` | The canonical URL, each refused URL before any request, the `2xx` bounds, no answer without the receiver's secret; the client guarded or left alone |
 | `GenerateKeyCommand` | Both schemes, another refused |
 
 A functional suite boots a kernel with FrameworkBundle, DoctrineBundle on SQLite and the bundle, an endpoint whose
 controller takes a `VerifiedWebhook`, and an HTTP client that hands each request to the same kernel:
 `WebhookEndpointTest` sends with `WebhookSender` and receives — both schemes, a key found on reload, a retry
-processed once, each refusal —; `ConfigurationTest` boots and refuses. Installed on its own, where FrameworkBundle
+processed once, each refusal —; `WebhookTransportTest` sends through the Webhook component's `webhook.transport` and asserts the deliveries with
+FrameworkBundle's `WebhookAssertionsTrait`; `ConfigurationTest` boots and refuses. Installed on its own, where FrameworkBundle
 is a development requirement, the suite is skipped.
 
 ```sh

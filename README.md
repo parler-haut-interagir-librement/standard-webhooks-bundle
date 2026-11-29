@@ -5,16 +5,18 @@
 phil/standard-webhooks-bundle brings [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks) 1.0.0
 into a Symfony application. It reads the signing and verification keys from configuration and builds the receiver.
 A controller takes the verified delivery as an argument. A malformed delivery gets a `400`, and a refused one a `401`
-with its reason. The bundle sends one signed attempt over Symfony's HTTP client, keeps the processed ids in a table
-of a Doctrine connection, and ships a command that generates keys.
+with its reason. The bundle sends one signed attempt over Symfony's HTTP client, or signs the deliveries of the
+Webhook component's transport, keeps the processed ids in a table of a Doctrine connection, and ships a command that
+generates keys.
 
 It is for Symfony applications that receive webhooks from other services or send their own. The format, the
 signatures and the verification rules live in `phil/standard-webhooks`, a plain PHP library. Use that library alone
 outside Symfony.
 
-The bundle plugs into the HTTP kernel through a controller argument resolver. The HTTP client, Doctrine DBAL and the
-Console component are optional, each enabling the sender, the storage or the key command. Processed ids are claimed
-without aborting the processing transaction, so de-duplication and the work it guards share one transaction.
+The bundle plugs into the HTTP kernel through a controller argument resolver. The HTTP client, Doctrine DBAL, the
+Console and the Webhook components are optional, each enabling the sender, the storage, the key command or the signed
+`webhook.transport`. Processed ids are claimed without aborting the processing transaction, so de-duplication and
+the work it guards share one transaction.
 
 ## Status
 
@@ -23,6 +25,7 @@ without aborting the processing transaction, so de-duplication and the work it g
 | Configuration: signing and verification keys, tolerance, audience, connection | Implemented and tested |
 | `VerifiedWebhookResolver`: the `VerifiedWebhook` controller argument | Implemented and tested |
 | `WebhookSender` and `DeliveryFailed` | Implemented and tested |
+| `webhook.transport` of the Webhook component, signed and guarded (`webhook_transport`) | Implemented and tested |
 | `DbalProcessedWebhooks`, its table and schema listener | Implemented and tested |
 | `phil:standard-webhooks:generate-key` | Implemented and tested |
 
@@ -33,7 +36,7 @@ without aborting the processing transaction, so de-duplication and the work it g
 | [Installation](doc/installation.md) | Requirements, registering, the table. |
 | [Configuration](doc/configuration.md) | Every key, generating keys, the services, keys that change. |
 | [Receiving](doc/receiving.md) | The controller argument, the size of a body, the answers, a complete endpoint, several senders. |
-| [Sending](doc/sending.md) | `WebhookSender`, retries, failures, the guard on receiver URLs. |
+| [Sending](doc/sending.md) | `WebhookSender`, retries, failures, the guard on receiver URLs, the Webhook component, which to use. |
 | [Storage](doc/storage.md) | The table of processed ids, one receiver apart from another, claiming, purging, upgrading from 0.1. |
 | [Extension points](doc/extension-points.md) | What an application implements, configures, replaces or relies on. |
 | [Testing](doc/testing.md) | How the bundle is tested. |
@@ -65,7 +68,8 @@ $id = $sender->send('https://partner.example/webhooks', $body);   // a WebhookSe
 
 PHP 8.5 or later; `phil/standard-webhooks` 0.1, which requires `ext-sodium`; `phil/url` 0.1.3, which requires the intl,
 mbstring and URI extensions; `psr/clock` 1.0; Symfony 8.2's dependency injection, config, HTTP foundation and HTTP
-kernel. Symfony's HTTP client, Doctrine DBAL and ORM with DoctrineBundle, and Symfony Console are optional.
+kernel. Symfony's HTTP client, Doctrine DBAL and ORM with DoctrineBundle, Symfony Console and Symfony Webhook are
+optional.
 
 ## Contributing
 

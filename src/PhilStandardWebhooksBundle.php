@@ -13,6 +13,9 @@ use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaLi
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookTable;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
+use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
+use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardWebhookClientPass;
+use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\DependencyInjection\Argument\ServiceClosureArgument;
@@ -20,12 +23,15 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Kernel\AbstractBundle;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Webhook\Server\TransportInterface;
 
 /**
  * Standard Webhooks in a Symfony application, on `phil/standard-webhooks`: the keys it signs and verifies with, from
  * its configuration; the receiver, and the `VerifiedWebhook` controller argument; a sender over Symfony's HTTP
- * client; the processed ids in a table of a Doctrine connection; and a command that generates keys.
+ * client, or the Webhook component's `webhook.transport` signed by the bundle; the processed ids in a table of a
+ * Doctrine connection; and a command that generates keys.
  *
  * Keys are read when first used, not when the container is built, so that they can come from environment variables;
  * the verification keys by the first request with a `VerifiedWebhook` argument only. Deliveries go to `https` URLs
@@ -93,7 +99,21 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
                     ->info('Whether deliveries may go to localhost or under .localhost, with allow_private_networks: true in development and tests only.')
                     ->defaultFalse()
                 ->end()
+                ->booleanNode('webhook_transport')
+                    ->info('Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and sends where WebhookSender sends, under the same allow_* options.')
+                    ->defaultFalse()
+                    ->validate()
+                        ->ifTrue(static fn (mixed $enabled): bool => true === $enabled && !interface_exists(TransportInterface::class))
+                        ->thenInvalid('Signing the deliveries of webhook.transport needs symfony/webhook: install it, or set webhook_transport to false.')
+                    ->end()
+                ->end()
             ->end();
+    }
+
+    #[Override]
+    public function build(ContainerBuilder $container): void
+    {
+        $container->addCompilerPass(new GuardWebhookClientPass());
     }
 
     /**
@@ -143,6 +163,10 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->arg('$allowLocalhost', $config['allow_localhost'])
             ->public();
 
+        if (true === $config['webhook_transport']) {
+            $this->decorateWebhookTransport($config, $services, $builder, $clock);
+        }
+
         if (class_exists(Command::class)) {
             $services->set(GenerateKeyCommand::class)->tag('console.command');
         }
@@ -155,5 +179,26 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
                 ->args([$connection])
                 ->tag('doctrine.event_listener', ['event' => 'postGenerateSchema', 'connection' => $config['connection']]);
         }
+    }
+
+    /**
+     * The Webhook component's own services, decorated rather than replaced: its signer gives way to the bundle's, and
+     * its transport, closest to the HTTP client, refuses the URLs `WebhookSender` refuses; the component's recording
+     * of the deliveries for tests stays outside, so that a test sees every webhook sent.
+     *
+     * @param array<array-key, mixed> $config
+     */
+    private function decorateWebhookTransport(array $config, ServicesConfigurator $services, ContainerBuilder $builder, Reference $clock): void
+    {
+        $services->set(StandardWebhooksRequestSigner::class)
+            ->decorate('webhook.signer')
+            ->args([new Reference(Library::SIGNER), new Reference(SigningKeys::class), $clock]);
+        $services->set(GuardedWebhookTransport::class)
+            ->decorate('webhook.transport')
+            ->tag('container.decoration_order', ['within' => 'webhook.transport.traceable'])
+            ->args([new Reference('.inner')])
+            ->arg('$allowPlainHttp', $config['allow_plain_http'])
+            ->arg('$allowLocalhost', $config['allow_localhost']);
+        $builder->setParameter(GuardWebhookClientPass::PARAMETER, true !== $config['allow_private_networks']);
     }
 }

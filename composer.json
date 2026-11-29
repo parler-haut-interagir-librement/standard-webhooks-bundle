@@ -30,9 +30,9 @@
         "symfony/http-kernel": "^8.2"
     },
     "require-dev": {
-        "doctrine/dbal": "^4.5",
-        "doctrine/doctrine-bundle": "^3.3",
-        "doctrine/orm": "^3.7",
+        "doctrine/dbal": "^4.6",
+        "doctrine/doctrine-bundle": "^3.4",
+        "doctrine/orm": "^3.8",
         "phpunit/phpunit": "^13.4",
         "psr/log": "^3.0",
         "symfony/clock": "^8.2",
@@ -40,13 +40,16 @@
         "symfony/event-dispatcher": "^8.2",
         "symfony/framework-bundle": "^8.2",
         "symfony/http-client": "^8.2",
-        "symfony/http-client-contracts": "^3.6",
-        "symfony/routing": "^8.2"
+        "symfony/http-client-contracts": "^3.8",
+        "symfony/remote-event": "^8.2",
+        "symfony/routing": "^8.2",
+        "symfony/webhook": "^8.2"
     },
     "suggest": {
         "doctrine/dbal": "To keep the processed ids in a table",
         "symfony/console": "For phil:standard-webhooks:generate-key",
-        "symfony/http-client": "To send webhooks with WebhookSender"
+        "symfony/http-client": "To send webhooks with WebhookSender",
+        "symfony/webhook": "To sign the deliveries of webhook.transport, with webhook_transport"
     },
     "minimum-stability": "dev",
     "prefer-stable": true,
@@ -62,7 +65,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.1.x-dev"
+            "dev-main": "0.2.x-dev"
         }
     }
 }

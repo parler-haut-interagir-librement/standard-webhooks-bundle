@@ -26,6 +26,8 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  * reload. The HTTP client hands each request to this same kernel, so that what the sender sends, the receiver
  * receives; the clock is fixed at {@see self::NOW}.
  *
+ * With `webhook_transport: true`, the Webhook component's `webhook.transport` sends through the same client.
+ *
  * The `phil_standard_webhooks` configuration is merged over the kernel's own, so that a test can boot the same
  * application on a configuration the bundle refuses; each configuration compiles a container of its own.
  */
@@ -123,6 +125,12 @@ final class TestKernel extends Kernel
             'allow_localhost' => true,
             ...$this->configuration,
         ]);
+
+        // The Webhook component, which FrameworkBundle registers when it is installed, puts the event's name in the
+        // payload, under "type", rather than in a header the signature does not cover.
+        if (true === ($this->configuration['webhook_transport'] ?? false)) {
+            $container->extension('webhook', ['signature_format' => 'standard']);
+        }
     }
 
     private function configureRoutes(RoutingConfigurator $routes): void

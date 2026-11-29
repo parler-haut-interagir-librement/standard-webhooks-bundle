@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=8802277bff73ebed282202c5fbeff18167a1a6054b9f7692ab37187c89e6a71e -->
+<!-- phil-dev source-sha256=03e0e15dfd546200f302a2a3184643fba93ad2906da776fc986ff37593a0ab56 -->
 # Envoi
 
 `WebhookSender::send()` fait une tentative d'une livraison : le corps, signé avec les clés de signature configurées à
@@ -29,6 +29,12 @@ refusée est permanent : la même livraison échoue de la même façon. Un `5xx`
 nouvelle tentative, avec le même identifiant, selon le calendrier de l'application — une stratégie de nouvelles
 tentatives de Messenger, une boîte d'envoi et un planificateur —, dans la fenêtre de déduplication du récepteur.
 
+L'URL d'un récepteur contient souvent le secret du récepteur, dans son chemin ou sa requête, et le client HTTP écrit
+l'URL dans ses erreurs de transport. Le message d'une `DeliveryFailed` garde donc chaque URL réduite à son origine —
+`https://hooks.example.com`, avec le port quand il y en a un —, sur une seule ligne d'au plus 500 caractères, et
+l'erreur de transport n'est pas son exception précédente : `DeliveryFailed::$cause` en nomme la classe. Un journal ou
+un message Messenger en échec garde l'échec sans le secret du récepteur.
+
 ## Des URL de récepteurs données par d'autres
 
 L'URL d'un récepteur est d'habitude enregistrée par un tiers — un abonné, une boutique partenaire. Utilisée telle
@@ -54,3 +60,71 @@ a enregistré l'URL : il nomme le code d'état ou l'erreur de transport, ce qu'u
 
 Sans le service `http_client` (`framework.http_client`), `send()` lance une `LogicException` ; sans clé de signature
 aussi.
+
+## Par le composant Webhook
+
+Le composant Webhook de Symfony envoie un `RemoteEvent` à un `Subscriber` par son service `webhook.transport`, en
+direct ou mis en file comme un `SendWebhookMessage` pour Messenger. Avec `webhook_transport: true` et
+`symfony/webhook` installé, le bundle signe aussi ces livraisons, selon Standard Webhooks, avec les mêmes
+`signing_keys` :
+
+```yaml
+phil_standard_webhooks:
+    signing_keys: ['%env(WEBHOOK_SIGNING_KEY)%']
+    webhook_transport: true
+
+webhook:
+    # the event's name in the body, under "type", which the signature covers
+    signature_format: standard
+```
+
+```php
+use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
+use Symfony\Component\RemoteEvent\RemoteEvent;
+use Symfony\Component\Webhook\Messenger\SendWebhookMessage;
+use Symfony\Component\Webhook\Subscriber;
+
+$subscriber = new Subscriber('https://shop.example/webhooks', StandardWebhooksRequestSigner::SUBSCRIBER_SECRET);
+$event = new RemoteEvent('invoice.paid', 'msg_2Lh7Xk', ['timestamp' => $now->format(DATE_RFC3339), 'data' => ['id' => 'inv_1']]);
+
+$bus->dispatch(new SendWebhookMessage($subscriber, $event));   // or $transport->send($subscriber, $event)
+```
+
+Les services du composant sont décorés, non remplacés :
+
+- son `webhook.signer` cède la place à `StandardWebhooksRequestSigner`, qui signe le corps que le composant a
+  sérialisé avec chaque clé de signature configurée, à l'heure de l'horloge, avec l'identifiant de l'événement comme
+  `webhook-id` : le même identifiant à chaque tentative d'un même événement, que la déduplication du récepteur
+  absorbe. Les trois en-têtes de signature remplacent tout en-tête du même nom, quelle que soit sa casse ; la requête
+  ne suit aucune redirection et attend au plus dix secondes ;
+- son `webhook.transport` est enveloppé, au plus près du client HTTP, dans `GuardedWebhookTransport`, qui refuse les
+  URL que `WebhookSender` refuse, sous les mêmes `allow_plain_http` et `allow_localhost`, et échoue avec la même
+  `DeliveryFailed` : une réponse hors de `2xx` donne son état, l'absence de réponse l'erreur de transport, chaque URL
+  réduite à son origine ;
+- le client HTTP du transport est enveloppé dans `NoPrivateNetworkHttpClient`, sauf avec `allow_private_networks: true`
+  ou si le composant le protège déjà avec `webhook.no_private_network`.
+
+**Le secret de l'abonné n'est jamais une clé.** Un `SendWebhookMessage` voyage sérialisé dans le transport de
+Messenger, abonné et secret compris : chaque abonné reçoit `StandardWebhooksRequestSigner::SUBSCRIBER_SECRET`, un nom
+qui dit que les livraisons sont signées avec `signing_keys`, et tout autre secret est refusé par une `LogicException`
+qui ne le répète pas. L'identifiant de l'événement doit être un identifiant de webhook (`WebhookId`), vérifié avant
+toute requête.
+
+Le composant enregistre chaque livraison pour les tests avant que la protection ne la voie, de sorte que
+`assertWebhookSent()` et `assertWebhookCount()` de `WebhookAssertionsTrait` voient toutes les livraisons envoyées, y
+compris les refusées.
+
+### Lequel utiliser
+
+| | `WebhookSender` | `webhook.transport` |
+|---|---|---|
+| Requiert | `symfony/http-client` | `symfony/webhook`, `webhook_transport: true` |
+| Entrée | Les octets exacts à signer et à envoyer | Un `RemoteEvent`, sérialisé en JSON par le composant |
+| Identifiant de livraison | Généré, ou celui de la première tentative pour une nouvelle tentative | L'identifiant de l'événement |
+| Nouvelles tentatives | Le calendrier de l'application, d'après `DeliveryFailed::$retryable` | La stratégie de nouvelles tentatives de Messenger pour `SendWebhookMessage` |
+| Assertions de test | Celles du client HTTP | `WebhookAssertionsTrait` |
+
+Utilisez `WebhookSender` quand l'application construit elle-même le corps, a besoin d'autres en-têtes, ou réessaie
+selon un calendrier à elle ; utilisez `webhook.transport` quand les livraisons passent déjà par Messenger, ou pour les
+vérifier avec les assertions de test du composant. Les deux peuvent servir côte à côte : ils partagent les clés et la
+protection.
