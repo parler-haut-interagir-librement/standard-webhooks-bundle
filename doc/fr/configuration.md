@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=d9111ed877d17f36273c6f9b9e3c73b4a567fdf20fc10eef4d31b321601d3087 -->
+<!-- phil-dev source-sha256=67e7fa2459a6bda9f72bfab9c39f3ef209908353d6b5d5745a0f876d4ad71ff0 -->
 # Configuration
 
 ```yaml
@@ -29,7 +29,9 @@ phil_standard_webhooks:
     # Whether deliveries may go to localhost or under .localhost, with allow_private_networks. false when left out.
     allow_localhost: false
     # Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and
-    # sends where WebhookSender sends, under the same allow_* options. false when left out.
+    # sends where WebhookSender sends, under the same allow_* options; true also sets the component's
+    # signature_format to standard and, without allow_private_networks, enables its no_private_network, unless the
+    # application sets its own. false when left out.
     webhook_transport: false
 ```
 
@@ -47,7 +49,8 @@ identifiants sont revendiqués.
 `allow_private_networks` et `allow_plain_http` protègent l'expéditeur contre la falsification de requête côté serveur
 ([sending.md](sending.md#des-url-de-récepteurs-données-par-dautres)). Ne les activez que pour des récepteurs auxquels
 l'application elle-même fait confiance, comme un noyau de test à `http://localhost` avec `allow_localhost`. Avec `webhook_transport: true`, elles
-protègent de la même façon les livraisons de `webhook.transport`
+protègent de la même façon les livraisons de `webhook.transport`, `allow_private_networks` par le
+`webhook.no_private_network` propre au composant, dont l'application peut régler l'`allow_list`
 ([sending.md](sending.md#par-le-composant-webhook)).
 
 | Refusé à la construction | Message |
@@ -80,7 +83,7 @@ l'application.
 | `Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender` | Public ; sur le service `http_client` |
 | `Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner` | Avec `webhook_transport: true` ; décore `webhook.signer` |
 | `Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport` | Avec `webhook_transport: true` ; décore `webhook.transport`, à l'intérieur de l'enregistrement que fait le composant pour les tests |
-| `phil_standard_webhooks.webhook_http_client` | Avec `webhook_transport: true` et sans `allow_private_networks` ; le client HTTP du transport, dans `NoPrivateNetworkHttpClient` |
+| `webhook.http_client` | Celui du composant, avec `webhook_transport: true` et sans `allow_private_networks`, sauf si l'application désactive `webhook.no_private_network` ; le client HTTP du transport, dans `NoPrivateNetworkHttpClient` |
 | `Phil\StandardWebhooks\ProcessedWebhookRepository` | Public ; un alias de `DbalProcessedWebhooks`, avec une connexion et le `receiver` configuré |
 
 ## Les clés qui changent

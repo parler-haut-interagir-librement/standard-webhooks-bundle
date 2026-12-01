@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=67d5ead8a87a7ef3adf63a1fd9d60ab465d09231f07032963865f8760301338a -->
+<!-- phil-dev source-sha256=9308b5ed44a99e1b10189ee35402d745df3cb7bf8a3853a5c1558919b6768172 -->
 # Installation
 
 | Prérequis | Contrainte | Pourquoi |
@@ -14,7 +14,7 @@
 | `symfony/webhook` | facultatif | Les livraisons de `webhook.transport` signées par le bundle, avec `webhook_transport: true` |
 
 ```bash
-composer require phil/standard-webhooks-bundle:^0.1@dev
+composer require phil/standard-webhooks-bundle
 ```
 
 ```php

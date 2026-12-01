@@ -26,7 +26,8 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  * reload. The HTTP client hands each request to this same kernel, so that what the sender sends, the receiver
  * receives; the clock is fixed at {@see self::NOW}.
  *
- * With `webhook_transport: true`, the Webhook component's `webhook.transport` sends through the same client.
+ * With `webhook_transport: true`, the Webhook component's `webhook.transport` sends through the same client. A test
+ * may give more configuration, such as the component's own, loaded after the kernel's.
  *
  * The `phil_standard_webhooks` configuration is merged over the kernel's own, so that a test can boot the same
  * application on a configuration the bundle refuses; each configuration compiles a container of its own.
@@ -47,9 +48,10 @@ final class TestKernel extends Kernel
     public const string HMAC_SECRET = 'whsec_a2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=';
 
     /**
-     * @param array<string, mixed> $configuration the `phil_standard_webhooks` configuration
+     * @param array<string, mixed>                $configuration the `phil_standard_webhooks` configuration
+     * @param array<string, array<string, mixed>> $extensions    more configuration of the application, by extension, last
      */
-    public function __construct(string $environment = 'test', bool $debug = true, private readonly array $configuration = [])
+    public function __construct(string $environment = 'test', bool $debug = true, private readonly array $configuration = [], private readonly array $extensions = [])
     {
         parent::__construct($environment, $debug);
     }
@@ -83,7 +85,7 @@ final class TestKernel extends Kernel
 
     private function fingerprint(): string
     {
-        return hash('xxh128', __DIR__.json_encode($this->configuration, \JSON_THROW_ON_ERROR));
+        return hash('xxh128', __DIR__.json_encode([$this->configuration, $this->extensions], \JSON_THROW_ON_ERROR));
     }
 
     private function configureContainer(ContainerConfigurator $container): void
@@ -126,10 +128,8 @@ final class TestKernel extends Kernel
             ...$this->configuration,
         ]);
 
-        // The Webhook component, which FrameworkBundle registers when it is installed, puts the event's name in the
-        // payload, under "type", rather than in a header the signature does not cover.
-        if (true === ($this->configuration['webhook_transport'] ?? false)) {
-            $container->extension('webhook', ['signature_format' => 'standard']);
+        foreach ($this->extensions as $extension => $config) {
+            $container->extension($extension, $config);
         }
     }
 

@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=bf64c04352db5df0add707f864465dbc7563d6466a58177974dee399db3d8a78 -->
+<!-- phil-dev source-sha256=1f8b950133a9ea80d6dd61f0ac70f041262bc5f20306bd6630b904db239b321d -->
 # Points d'extension
 
 Ce qu'une application implémente, remplace, configure ou utilise. Les ports et leurs invariants sont ceux de
@@ -24,6 +24,7 @@ Chacun est un alias que l'application fait pointer vers un service à elle — v
 | `connection` | Là où les identifiants traités sont gardés ; `null` pour un stockage propre à l'application |
 | `allow_private_networks`, `allow_plain_http` | Si les livraisons peuvent aller vers des adresses privées et en HTTP simple — pour des récepteurs auxquels l'application elle-même fait confiance |
 | `webhook_transport` | Si le `webhook.transport` du composant Webhook signe selon Standard Webhooks, avec `symfony/webhook` |
+| `webhook.no_private_network` (celui du composant) | Activé par le bundle avec `webhook_transport` sauf avec `allow_private_networks` ; l'`allow_list`, le `subnets` ou l'`enabled` de l'application l'emporte |
 
 ## Services
 

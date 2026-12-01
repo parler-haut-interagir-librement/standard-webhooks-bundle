@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=03e0e15dfd546200f302a2a3184643fba93ad2906da776fc986ff37593a0ab56 -->
+<!-- phil-dev source-sha256=77536f2deef6b6450d34c5b707e34c181331bbcd6e8f4e15b5a5d504b3990ac2 -->
 # Envoi
 
 `WebhookSender::send()` fait une tentative d'une livraison : le corps, signé avec les clés de signature configurées à
@@ -72,10 +72,6 @@ direct ou mis en file comme un `SendWebhookMessage` pour Messenger. Avec `webhoo
 phil_standard_webhooks:
     signing_keys: ['%env(WEBHOOK_SIGNING_KEY)%']
     webhook_transport: true
-
-webhook:
-    # the event's name in the body, under "type", which the signature covers
-    signature_format: standard
 ```
 
 ```php
@@ -90,6 +86,23 @@ $event = new RemoteEvent('invoice.paid', 'msg_2Lh7Xk', ['timestamp' => $now->for
 $bus->dispatch(new SendWebhookMessage($subscriber, $event));   // or $transport->send($subscriber, $event)
 ```
 
+`webhook_transport: true` règle le `signature_format` du composant (`webhook.signature_format`, ou
+`framework.webhook.signature_format`) à `standard` : le composant met alors le nom de l'événement dans le corps, sous
+le `type` qu'un récepteur exige et que la signature couvre, et n'envoie aucun en-tête `Webhook-Event`, qu'aucune
+signature ne couvrirait. Le réglage est ajouté en tête, de sorte que le `signature_format` de l'application l'emporte :
+
+| Le `signature_format` de l'application | Ce que reçoivent les récepteurs |
+|---|---|
+| Aucun | `standard` : la charge utile à la racine du corps, avec `type` |
+| `transitional` | Le même corps, et un en-tête `Webhook-Event` à côté |
+| `legacy` | Aucun `type` : un récepteur de ce bundle ne peut pas lire l'enveloppe ([Réception](receiving.md#dun-émetteur-symfony-82)) |
+
+La valeur est lue avant la fusion de la configuration : donnez `webhook_transport` en booléen, non en paramètre ni en
+variable d'environnement. Le signataire du bundle remplace la signature du composant par la sienne quel que soit le
+format, de sorte qu'un récepteur bâti sur l'analyseur de requêtes de Symfony vérifie ces livraisons à `standard` ou à
+`transitional`. Ne gardez un récepteur à `transitional` que le temps d'une migration : il accepte aussi la signature
+historique, qui ne porte aucun horodatage et peut être rejouée.
+
 Les services du composant sont décorés, non remplacés :
 
 - son `webhook.signer` cède la place à `StandardWebhooksRequestSigner`, qui signe le corps que le composant a
@@ -101,8 +114,24 @@ Les services du composant sont décorés, non remplacés :
   URL que `WebhookSender` refuse, sous les mêmes `allow_plain_http` et `allow_localhost`, et échoue avec la même
   `DeliveryFailed` : une réponse hors de `2xx` donne son état, l'absence de réponse l'erreur de transport, chaque URL
   réduite à son origine ;
-- le client HTTP du transport est enveloppé dans `NoPrivateNetworkHttpClient`, sauf avec `allow_private_networks: true`
-  ou si le composant le protège déjà avec `webhook.no_private_network`.
+- sauf avec `allow_private_networks: true`, la protection propre au composant est activée,
+  `webhook.no_private_network.enabled: true` : son `webhook.http_client` enveloppe le client HTTP du transport dans
+  `NoPrivateNetworkHttpClient`, qui refuse un hôte qui se résout en une adresse de bouclage, privée, de lien local ou
+  réservée avant tout envoi, un `DeliveryFailed` sans état dont le message dit que l'hôte `is blocked`.
+
+La protection est ajoutée en tête comme `signature_format`, de sorte que le `no_private_network` de l'application
+l'emporte. Son `allow_list` laisse le transport joindre des adresses données, en notation CIDR, pendant que toute autre
+adresse privée reste refusée ; son `subnets` remplace la liste des sous-réseaux privés :
+
+```yaml
+webhook:
+    no_private_network:
+        allow_list: ['10.20.0.0/16']   # the internal receivers, and no other private address
+```
+
+`allow_private_networks` est lu avant la fusion de la configuration, comme `webhook_transport` : donnez-le en booléen.
+Toute autre valeur, un paramètre ou une variable d'environnement, garde la protection. `WebhookSender` n'est pas celui
+du composant : il garde son propre `NoPrivateNetworkHttpClient`, que l'`allow_list` du composant n'atteint pas.
 
 **Le secret de l'abonné n'est jamais une clé.** Un `SendWebhookMessage` voyage sérialisé dans le transport de
 Messenger, abonné et secret compris : chaque abonné reçoit `StandardWebhooksRequestSigner::SUBSCRIBER_SECRET`, un nom

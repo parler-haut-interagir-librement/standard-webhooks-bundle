@@ -71,3 +71,24 @@ if ($partner->claim($webhook->id, $this->clock->now())) {
 ```
 
 Bound the body of those endpoints too, before the receiver hashes it: read it with a limit, as the resolver does.
+
+## From a Symfony 8.2 sender
+
+An application that sends through Symfony's Webhook component without this bundle signs per Standard Webhooks at its
+`signature_format: standard`, and its deliveries verify here:
+
+- its `routing` secret is the receiver's verification key: a `whsec_` key is the same on both sides; any other secret
+  is used as raw bytes by the sender, so the receiver trusts `whsec_` followed by those bytes in base64;
+- its body is the event's payload, with the event's name added under `type`. The payload is at the root of the body,
+  not under `data`: `$webhook->envelope()->data` is empty unless the sender's payload has a `data` key of its own, so
+  decode `$webhook->rawBody` to read the payload's other keys. A root `timestamp`, `data` or `audience` of another type
+  than the envelope's makes the envelope unreadable.
+
+An unreadable envelope is answered `400` before the controller when an `audience` is configured, since the receiver
+reads it to check the audience; otherwise `$webhook->envelope()` throws `InvalidWebhookValue` in the controller.
+
+At `legacy`, the sender's default, the body has no `type` and the signature is not a Standard Webhooks one: the
+delivery is refused as `no_valid_signature` (`401`). At `transitional`, the sender adds a legacy signature and a
+`Webhook-Event` header to the standard body; this receiver verifies the timestamped `v1` signature only, and reads the
+type from the body. Keep a sender at `transitional` only for a migration: its legacy signature carries no timestamp,
+and a receiver that still accepts it can be sent the same delivery again.

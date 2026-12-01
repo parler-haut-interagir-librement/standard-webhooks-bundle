@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=93c5b7ce3d96af394cdfe05851237e9ac014faaa3b1114c826f4dbc7a8f046c1 -->
+<!-- phil-dev source-sha256=6e7c531e6bda7751f1062e7f467eed8f2cbd3dbc869b14fc94ec788fef01bd17 -->
 # Tests
 
 | Domaine | Ce qui est couvert |
@@ -9,7 +9,7 @@
 | `WebhookSender`, `DeliveryFailed` | Les en-têtes, les signatures par chaque clé, l'identifiant d'une nouvelle tentative, les bornes de `2xx`, aucune réponse, aucun client |
 | `DbalProcessedWebhooks`, `ProcessedWebhookTable`, l'écouteur de schéma | Une revendication unique en UTC, les purges, l'insertion propre à chaque plateforme, la table sur sa propre connexion, la collation binaire sur MySQL et MariaDB |
 | `StandardWebhooksRequestSigner` | Les signatures par chaque clé, l'identifiant de l'événement, les en-têtes de signature remplacés quelle que soit la casse, le secret propre d'un abonné refusé sans être répété, aucun corps, aucune clé |
-| `GuardedWebhookTransport`, `GuardWebhookClientPass` | L'URL canonique, chaque URL refusée avant toute requête, les bornes de `2xx`, aucune réponse sans le secret du récepteur ; le client protégé ou laissé tel quel |
+| `GuardedWebhookTransport` | L'URL canonique, chaque URL refusée avant toute requête, les bornes de `2xx`, aucune réponse sans le secret du récepteur ; une cible privée refusée par la protection du composant, que celle de l'application remplace |
 | `GenerateKeyCommand` | Les deux schémas, un autre refusé |
 
 Une suite fonctionnelle démarre un noyau avec FrameworkBundle, DoctrineBundle sur SQLite et le bundle, un point de

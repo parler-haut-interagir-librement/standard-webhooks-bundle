@@ -9,7 +9,6 @@
 | `Infrastructure\Http\WebhookSender` | service | One signed attempt over Symfony's HTTP client, to `https` URLs outside private networks unless allowed |
 | `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` of `symfony/webhook` | In place of `webhook.signer`: the serialized body signed with the configured keys and the event's id; `SUBSCRIBER_SECRET`, the only secret a subscriber is given |
 | `Infrastructure\Webhook\GuardedWebhookTransport` | `TransportInterface` of `symfony/webhook` | Around `webhook.transport`: the URLs `WebhookSender` refuses, refused; failures as `DeliveryFailed` |
-| `Infrastructure\Webhook\GuardWebhookClientPass` | compiler pass | The HTTP client of `webhook.transport` in `NoPrivateNetworkHttpClient`, unless private networks are allowed or the component guards it |
 | `Infrastructure\Http\DeliveryFailed` | exception, a `WebhookException` | A delivery not acknowledged or refused: its id, the status if any, whether it is `retryable`, and the `cause`, the class of a transport error |
 | `Infrastructure\Doctrine\DbalProcessedWebhooks` | `ProcessedWebhookRepository` | The processed ids of one receiver in their table; `forReceiver()`, `purge()` |
 | `Infrastructure\Doctrine\ProcessedWebhookTable` | schema | `phil_standard_webhooks_processed`, keyed by the receiver and the id |

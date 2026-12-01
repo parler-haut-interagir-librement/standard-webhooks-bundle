@@ -69,10 +69,6 @@ bundle signs those deliveries too, per Standard Webhooks, with the same `signing
 phil_standard_webhooks:
     signing_keys: ['%env(WEBHOOK_SIGNING_KEY)%']
     webhook_transport: true
-
-webhook:
-    # the event's name in the body, under "type", which the signature covers
-    signature_format: standard
 ```
 
 ```php
@@ -87,6 +83,23 @@ $event = new RemoteEvent('invoice.paid', 'msg_2Lh7Xk', ['timestamp' => $now->for
 $bus->dispatch(new SendWebhookMessage($subscriber, $event));   // or $transport->send($subscriber, $event)
 ```
 
+`webhook_transport: true` sets the component's `signature_format` (`webhook.signature_format`, or
+`framework.webhook.signature_format`) to `standard`: the component then puts the event's name in the body, under the
+`type` a receiver requires and the signature covers, and sends no `Webhook-Event` header, which no signature would
+cover. The setting is prepended, so that the application's own `signature_format` wins:
+
+| The application's `signature_format` | What the receivers get |
+|---|---|
+| None | `standard`: the payload at the root of the body, with `type` |
+| `transitional` | The same body, and a `Webhook-Event` header beside it |
+| `legacy` | No `type`: a receiver of this bundle cannot read the envelope ([Receiving](receiving.md#from-a-symfony-82-sender)) |
+
+The value is read before the configuration is merged, so give `webhook_transport` as a boolean, not as a parameter or
+an environment variable. The bundle's signer replaces the component's signature with its own whatever the format, so
+a receiver built on Symfony's request parser verifies these deliveries at `standard` or `transitional`. Keep a
+receiver at `transitional` only for a migration: it also accepts the legacy signature, which carries no timestamp and
+can be replayed.
+
 The component's own services are decorated, not replaced:
 
 - its `webhook.signer` gives way to `StandardWebhooksRequestSigner`, which signs the body the component serialized
@@ -97,8 +110,24 @@ The component's own services are decorated, not replaced:
   `WebhookSender` refuses, under the same `allow_plain_http` and `allow_localhost`, and fails with the same
   `DeliveryFailed`: an answer outside `2xx` gives its status, no answer the transport error with each URL cut to its
   origin;
-- the HTTP client of the transport is wrapped in `NoPrivateNetworkHttpClient` unless `allow_private_networks: true`,
-  or unless the component already guards it with `webhook.no_private_network`.
+- unless `allow_private_networks: true`, the component's own guard is enabled, `webhook.no_private_network.enabled:
+  true`: its `webhook.http_client` wraps the HTTP client of the transport in `NoPrivateNetworkHttpClient`, which refuses
+  a host that resolves to a loopback, private, link-local or reserved address before anything is sent, a
+  `DeliveryFailed` without a status whose message says the host `is blocked`.
+
+The guard is prepended like `signature_format`, so that the application's own `no_private_network` wins. Its
+`allow_list` lets the transport reach given addresses, in CIDR notation, while every other private address stays
+refused; its `subnets` replaces the list of private subnets:
+
+```yaml
+webhook:
+    no_private_network:
+        allow_list: ['10.20.0.0/16']   # the internal receivers, and no other private address
+```
+
+`allow_private_networks` is read before the configuration is merged, as `webhook_transport` is: give it as a boolean.
+Anything else, a parameter or an environment variable, keeps the guard. `WebhookSender` is not the component's: it
+keeps its own `NoPrivateNetworkHttpClient`, which the component's `allow_list` does not reach.
 
 **The subscriber's secret is never a key.** A `SendWebhookMessage` travels serialized through the Messenger transport,
 subscriber and secret included: every subscriber is given `StandardWebhooksRequestSigner::SUBSCRIBER_SECRET`, a name

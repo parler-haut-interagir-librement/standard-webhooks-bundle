@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=fa9de719687f082fa31ddfb4a3fb59b2a123344610a0413ed86717ad2cb50515 -->
+<!-- phil-dev source-sha256=9939e04edcf2d7aea73f41c7ddb10b863836b753da88f89c4fe5b008f1523aa3 -->
 # Référence
 
 | Type | Genre | Rôle |
@@ -10,7 +10,6 @@
 | `Infrastructure\Http\WebhookSender` | service | Une tentative signée par le client HTTP de Symfony, vers des URL `https` hors des réseaux privés, sauf permission |
 | `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` de `symfony/webhook` | À la place de `webhook.signer` : le corps sérialisé, signé avec les clés configurées et l'identifiant de l'événement ; `SUBSCRIBER_SECRET`, le seul secret donné à un abonné |
 | `Infrastructure\Webhook\GuardedWebhookTransport` | `TransportInterface` de `symfony/webhook` | Autour de `webhook.transport` : les URL que `WebhookSender` refuse, refusées ; les échecs en `DeliveryFailed` |
-| `Infrastructure\Webhook\GuardWebhookClientPass` | passe de compilation | Le client HTTP de `webhook.transport` dans `NoPrivateNetworkHttpClient`, sauf si les réseaux privés sont permis ou si le composant le protège |
 | `Infrastructure\Http\DeliveryFailed` | exception, une `WebhookException` | Une livraison non confirmée ou refusée : son identifiant, l'état s'il y en a un, si elle est `retryable`, et la `cause`, la classe d'une erreur de transport |
 | `Infrastructure\Doctrine\DbalProcessedWebhooks` | `ProcessedWebhookRepository` | Les identifiants traités d'un récepteur dans leur table ; `forReceiver()`, `purge()` |
 | `Infrastructure\Doctrine\ProcessedWebhookTable` | schéma | `phil_standard_webhooks_processed`, à clé le récepteur et l'identifiant |

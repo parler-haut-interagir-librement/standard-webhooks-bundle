@@ -8,7 +8,7 @@
 | `WebhookSender`, `DeliveryFailed` | Headers, signatures by every key, a retry's id, the `2xx` bounds, no answer, no client |
 | `DbalProcessedWebhooks`, `ProcessedWebhookTable`, the schema listener | Claims once in UTC, purges, each platform's insert, the table on its own connection, the binary collation on MySQL and MariaDB |
 | `StandardWebhooksRequestSigner` | Signatures by every key, the event's id, the signature headers replaced in any case, a subscriber's own secret refused unrepeated, no body, no key |
-| `GuardedWebhookTransport`, `GuardWebhookClientPass` | The canonical URL, each refused URL before any request, the `2xx` bounds, no answer without the receiver's secret; the client guarded or left alone |
+| `GuardedWebhookTransport` | The canonical URL, each refused URL before any request, the `2xx` bounds, no answer without the receiver's secret; a private target refused by the component's guard, which the application's own replaces |
 | `GenerateKeyCommand` | Both schemes, another refused |
 
 A functional suite boots a kernel with FrameworkBundle, DoctrineBundle on SQLite and the bundle, an endpoint whose

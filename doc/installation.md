@@ -13,7 +13,7 @@
 | `symfony/webhook` | optional | Deliveries of `webhook.transport` signed by the bundle, with `webhook_transport: true` |
 
 ```bash
-composer require phil/standard-webhooks-bundle:^0.1@dev
+composer require phil/standard-webhooks-bundle
 ```
 
 ```php

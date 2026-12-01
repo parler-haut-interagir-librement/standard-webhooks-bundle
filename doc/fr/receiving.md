@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=d5f37d03c72765b17f49c79a6622b7adfe8a5c1aa154f8dfa0d43de55ce20818 -->
+<!-- phil-dev source-sha256=df3f13a44fb77acbdb3e1d048fa47a8a34b8719df0072d9a6c8c4edd0d5db0b1 -->
 # Réception
 
 Un argument de contrôleur typé `Phil\StandardWebhooks\VerifiedWebhook` est la livraison de la requête, vérifiée par le
@@ -76,3 +76,25 @@ if ($partner->claim($webhook->id, $this->clock->now())) {
 
 Bornez aussi le corps de ces points de terminaison, avant que le récepteur le hache : lisez-le avec une limite, comme le
 fait le résolveur.
+
+## D'un émetteur Symfony 8.2
+
+Une application qui envoie par le composant Webhook de Symfony sans ce bundle signe selon Standard Webhooks à son
+`signature_format: standard`, et ses livraisons se vérifient ici :
+
+- son secret de `routing` est la clé de vérification du récepteur : une clé `whsec_` est la même des deux côtés ; tout
+  autre secret sert d'octets bruts à l'émetteur, et le récepteur se fie alors à `whsec_` suivi de ces octets en base64 ;
+- son corps est la charge utile de l'événement, à laquelle s'ajoute le nom de l'événement sous `type`. La charge utile
+  est à la racine du corps, non sous `data` : `$webhook->envelope()->data` est vide, sauf si la charge utile de
+  l'émetteur a sa propre clé `data` ; décodez donc `$webhook->rawBody` pour lire ses autres clés. Un `timestamp`, un
+  `data` ou un `audience` à la racine, d'un autre type que celui de l'enveloppe, rend l'enveloppe illisible.
+
+Une enveloppe illisible reçoit `400` avant le contrôleur quand un `audience` est configuré, puisque le récepteur la lit
+pour vérifier le destinataire ; sinon, `$webhook->envelope()` lance `InvalidWebhookValue` dans le contrôleur.
+
+À `legacy`, le format par défaut de l'émetteur, le corps n'a aucun `type` et la signature n'est pas celle de Standard
+Webhooks : la livraison est refusée comme `no_valid_signature` (`401`). À `transitional`, l'émetteur ajoute une
+signature historique et un en-tête `Webhook-Event` au corps standard ; ce récepteur ne vérifie que la signature `v1`,
+horodatée, et lit le type dans le corps. Ne gardez un émetteur à `transitional` que le temps d'une migration : sa
+signature historique ne porte aucun horodatage, et un récepteur qui l'accepte encore peut recevoir de nouveau la même
+livraison.

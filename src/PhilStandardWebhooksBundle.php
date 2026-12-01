@@ -14,7 +14,6 @@ use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookTable;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
-use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardWebhookClientPass;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Console\Command\Command;
@@ -39,6 +38,11 @@ use Symfony\Component\Webhook\Server\TransportInterface;
  */
 final class PhilStandardWebhooksBundle extends AbstractBundle
 {
+    /**
+     * The configuration of symfony/webhook, also given under `framework.webhook`.
+     */
+    private const string WEBHOOK_EXTENSION = 'webhook';
+
     #[Override]
     protected string $extensionAlias = 'phil_standard_webhooks';
 
@@ -100,7 +104,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
                     ->defaultFalse()
                 ->end()
                 ->booleanNode('webhook_transport')
-                    ->info('Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and sends where WebhookSender sends, under the same allow_* options.')
+                    ->info("Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and sends where WebhookSender sends, under the same allow_* options; true also sets the component's signature_format to standard and, without allow_private_networks, enables its no_private_network, unless the application sets its own.")
                     ->defaultFalse()
                     ->validate()
                         ->ifTrue(static fn (mixed $enabled): bool => true === $enabled && !interface_exists(TransportInterface::class))
@@ -110,20 +114,31 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->end();
     }
 
-    #[Override]
-    public function build(ContainerBuilder $container): void
-    {
-        $container->addCompilerPass(new GuardWebhookClientPass());
-    }
-
     /**
      * Without DoctrineBundle, the processed ids are kept elsewhere: the application's own repository.
+     *
+     * With `webhook_transport: true`, the Webhook component emits the Standard Webhooks format: the event's name in
+     * the body, under the `type` a receiver requires and the signature covers, rather than in a `Webhook-Event` header
+     * the signature does not cover. Unless `allow_private_networks: true`, the component's `no_private_network` is
+     * enabled too, so that the HTTP client of `webhook.transport` refuses a host that resolves to a loopback, private,
+     * link-local or reserved address. Both settings are prepended, so that the application's own `signature_format`
+     * and `no_private_network` win.
      */
     #[Override]
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         if (!$builder->hasExtension('doctrine')) {
             $builder->prependExtensionConfig('phil_standard_webhooks', ['connection' => null]);
+        }
+
+        if (!$builder->hasExtension(self::WEBHOOK_EXTENSION) || true !== $this->lastConfigured($builder, 'webhook_transport')) {
+            return;
+        }
+
+        $builder->prependExtensionConfig(self::WEBHOOK_EXTENSION, ['signature_format' => 'standard']);
+
+        if (true !== $this->lastConfigured($builder, 'allow_private_networks')) {
+            $builder->prependExtensionConfig(self::WEBHOOK_EXTENSION, ['no_private_network' => ['enabled' => true]]);
         }
     }
 
@@ -164,7 +179,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->public();
 
         if (true === $config['webhook_transport']) {
-            $this->decorateWebhookTransport($config, $services, $builder, $clock);
+            $this->decorateWebhookTransport($config, $services, $clock);
         }
 
         if (class_exists(Command::class)) {
@@ -182,13 +197,29 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
     }
 
     /**
+     * The last value the application's configurations give the option, before they are merged; null when none does.
+     */
+    private function lastConfigured(ContainerBuilder $builder, string $option): mixed
+    {
+        $value = null;
+        foreach ($builder->getExtensionConfig($this->extensionAlias) as $config) {
+            if (\is_array($config) && \array_key_exists($option, $config)) {
+                $value = $config[$option];
+            }
+        }
+
+        return $value;
+    }
+
+    /**
      * The Webhook component's own services, decorated rather than replaced: its signer gives way to the bundle's, and
      * its transport, closest to the HTTP client, refuses the URLs `WebhookSender` refuses; the component's recording
-     * of the deliveries for tests stays outside, so that a test sees every webhook sent.
+     * of the deliveries for tests stays outside, so that a test sees every webhook sent. The private networks are the
+     * component's own guard, enabled by {@see self::prependExtension()}.
      *
      * @param array<array-key, mixed> $config
      */
-    private function decorateWebhookTransport(array $config, ServicesConfigurator $services, ContainerBuilder $builder, Reference $clock): void
+    private function decorateWebhookTransport(array $config, ServicesConfigurator $services, Reference $clock): void
     {
         $services->set(StandardWebhooksRequestSigner::class)
             ->decorate('webhook.signer')
@@ -199,6 +230,5 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->args([new Reference('.inner')])
             ->arg('$allowPlainHttp', $config['allow_plain_http'])
             ->arg('$allowLocalhost', $config['allow_localhost']);
-        $builder->setParameter(GuardWebhookClientPass::PARAMETER, true !== $config['allow_private_networks']);
     }
 }

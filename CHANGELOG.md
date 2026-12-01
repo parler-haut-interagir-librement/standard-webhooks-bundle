@@ -4,6 +4,25 @@ All notable changes to `phil/standard-webhooks-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.4.0-alpha - 2026-12-01
+
+### Security
+
+- `webhook_transport: true` sets the Webhook component's `signature_format` to `standard`, prepended so that the
+  application's own setting wins. At the component's default `legacy` format, the event's name travelled in a
+  `Webhook-Event` header the signature does not cover and the body had no `type`, so that this bundle's receivers
+  could not read the envelope of a delivery sent through `webhook.transport`. The documentation describes receiving
+  from a Symfony 8.2 sender, whose payload is at the root of the body, and keeping `transitional`, which accepts the
+  legacy signature without a timestamp, to a migration.
+
+### Changed
+
+- `webhook_transport: true` without `allow_private_networks` enables the Webhook component's own guard,
+  `webhook.no_private_network.enabled: true`, prepended so that the application's own `no_private_network` wins: its
+  `allow_list` lets the transport reach given private addresses, and `enabled: false` removes the guard.
+  `GuardWebhookClientPass` and its `phil_standard_webhooks.webhook_http_client` service are removed; the component's
+  `webhook.http_client` holds the `NoPrivateNetworkHttpClient`. `WebhookSender` keeps its own guard.
+
 ## 0.3.0-alpha - 2026-11-29
 
 ### Added

@@ -19,7 +19,6 @@ use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaLi
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
-use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardWebhookClientPass;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
 use Phil\StandardWebhooksBundle\PhilStandardWebhooksBundle;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -32,6 +31,7 @@ use Symfony\Component\DependencyInjection\Extension\ExtensionInterface;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\Webhook\Server\TransportInterface;
+use Symfony\Component\Webhook\WebhookBundle;
 
 #[CoversClass(PhilStandardWebhooksBundle::class)]
 final class PhilStandardWebhooksBundleTest extends TestCase
@@ -99,6 +99,45 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertSame([], $with->getExtensionConfig('phil_standard_webhooks'));
     }
 
+    /**
+     * The Webhook component emits the Standard Webhooks format, and refuses private networks unless the last
+     * `allow_private_networks` given is `true`, when the last `webhook_transport` given is `true`; prepended, the
+     * settings come before the application's own.
+     */
+    public function testTheWebhookTransportPrependsTheStandardSignatureFormatAndTheGuard(): void
+    {
+        $standard = [['signature_format' => 'standard']];
+        $guarded = [['no_private_network' => ['enabled' => true]], ...$standard];
+
+        foreach ([
+            [[['webhook_transport' => true]], $guarded],
+            [[['webhook_transport' => false], ['audience' => 'a'], ['webhook_transport' => true]], $guarded],
+            [[['webhook_transport' => true], ['webhook_transport' => false]], []],
+            [[['webhook_transport' => true], ['audience' => 'a']], $guarded],
+            [[['webhook_transport' => 'true']], []],
+            [[['audience' => 'a']], []],
+            [[], []],
+            [[['webhook_transport' => true, 'allow_private_networks' => true]], $standard],
+            [[['allow_private_networks' => true], ['webhook_transport' => true]], $standard],
+            [[['webhook_transport' => true, 'allow_private_networks' => true], ['allow_private_networks' => false]], $guarded],
+            [[['webhook_transport' => true, 'allow_private_networks' => false]], $guarded],
+            [[['webhook_transport' => true, 'allow_private_networks' => 'true']], $guarded],
+            [[['webhook_transport' => true, 'allow_private_networks' => true], ['audience' => 'a']], $standard],
+        ] as $i => [$configs, $expected]) {
+            $container = $this->prependWith($configs, [['signature_format' => 'legacy']]);
+            self::assertSame([...$expected, ['signature_format' => 'legacy']], $container->getExtensionConfig('webhook'), 'Case '.$i);
+        }
+
+        $extension = $this->extension();
+        self::assertInstanceOf(PrependExtensionInterface::class, $extension);
+        $withoutComponent = new ContainerBuilder();
+        $withoutComponent->registerExtension($extension);
+        $withoutComponent->loadFromExtension('phil_standard_webhooks', ['webhook_transport' => true]);
+
+        $extension->prepend($withoutComponent);
+        self::assertSame([], $withoutComponent->getExtensionConfig('webhook'));
+    }
+
     public function testARefusedConfiguration(): void
     {
         foreach ([[['audience' => ''], 'The audience is a name, or null to accept any'], [['tolerance' => 0], 'Should be greater than or equal to 1'], [['max_body_bytes' => 0], 'Should be greater than or equal to 1'], [['receiver' => ''], 'The receiver is a name of 1 to 64 letters'], [['receiver' => str_repeat('a', 65)], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 'shop partner'], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 12], 'The receiver is a name of 1 to 64 letters']] as [$config, $message]) {
@@ -128,7 +167,6 @@ final class PhilStandardWebhooksBundleTest extends TestCase
 
         self::assertFalse($container->hasDefinition(StandardWebhooksRequestSigner::class));
         self::assertFalse($container->hasDefinition(GuardedWebhookTransport::class));
-        self::assertFalse($container->hasParameter(GuardWebhookClientPass::PARAMETER));
     }
 
     public function testTheWebhookTransportDecoratesTheComponentsServices(): void
@@ -143,10 +181,8 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertSame(['webhook.transport', null, 0], $transport->getDecoratedService());
         self::assertSame([['within' => 'webhook.transport.traceable']], $transport->getTag('container.decoration_order'));
         self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => true, '$allowLocalhost' => true], $transport->getArguments());
-        self::assertTrue($container->getParameter(GuardWebhookClientPass::PARAMETER), "The component's client is guarded against private networks by default.");
 
         $open = $this->load([['webhook_transport' => true, 'allow_private_networks' => true]]);
-        self::assertFalse($open->getParameter(GuardWebhookClientPass::PARAMETER));
         self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => false, '$allowLocalhost' => false], $open->getDefinition(GuardedWebhookTransport::class)->getArguments());
     }
 
@@ -157,6 +193,36 @@ final class PhilStandardWebhooksBundleTest extends TestCase
     {
         $container = new ContainerBuilder();
         $this->extension()->load($configs, $container);
+
+        return $container;
+    }
+
+    /**
+     * A container with the Webhook component, the bundle's `$configs` and the component's
+     * `$webhook` loaded, then the bundle's prepending.
+     *
+     * @param list<array<string, mixed>> $configs
+     * @param list<array<string, mixed>> $webhook
+     */
+    private function prependWith(array $configs, array $webhook): ContainerBuilder
+    {
+        $extension = $this->extension();
+        self::assertInstanceOf(PrependExtensionInterface::class, $extension);
+        $component = new WebhookBundle()->getContainerExtension();
+        self::assertNotNull($component);
+
+        $container = new ContainerBuilder();
+        $container->registerExtension($component);
+        $container->registerExtension($extension);
+        foreach ($configs as $config) {
+            $container->loadFromExtension('phil_standard_webhooks', $config);
+        }
+
+        foreach ($webhook as $config) {
+            $container->loadFromExtension('webhook', $config);
+        }
+
+        $extension->prepend($container);
 
         return $container;
     }
