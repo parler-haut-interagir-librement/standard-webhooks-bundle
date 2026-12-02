@@ -21,6 +21,8 @@ Each is an alias that the application points at a service of its own — see
 | `verification_keys` | The keys deliveries are verified with |
 | `tolerance`, `audience` | How far a timestamp may be from the clock, and the receiver's name |
 | `connection` | Where processed ids are kept; `null` for a store of the application's own |
+| `processed_retention` | How long the processed ids are kept before the daily purge, at least twice the tolerance |
+| `scheduler.schedules.phil_standard_webhooks` (the Scheduler's) | Stateful and the last missed run only by default; the application's own options, such as a `lock_factory`, win |
 | `allow_private_networks`, `allow_plain_http` | Whether deliveries may go to private addresses and plain HTTP — for receivers the application itself trusts |
 | `webhook_transport` | Whether the Webhook component's `webhook.transport` signs per Standard Webhooks, with `symfony/webhook` |
 | `webhook.no_private_network` (the component's) | Enabled by the bundle with `webhook_transport` unless `allow_private_networks`; the application's own `allow_list`, `subnets` or `enabled` wins |

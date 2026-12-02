@@ -13,11 +13,12 @@ use ShipMonk\ComposerDependencyAnalyser\Config\ErrorType;
  *   which only `symfony/http-client` provides in a Symfony application.
  * - The Webhook component, and the RemoteEvent component its transport sends, are optional: the bundle signs the
  *   deliveries of `webhook.transport` only with `webhook_transport: true`, which needs `symfony/webhook`.
+ * - The Scheduler is optional: the daily purge of the processed ids is scheduled only when it is installed.
  * - The `service()` function the test kernel wires with lives in the same file as `ContainerConfigurator`, from
  *   `symfony/dependency-injection`, which is required: it is loaded with the class, not by Composer's autoloader.
  */
 return new Configuration()
     ->addPathToScan(__DIR__.'/src', isDev: false)
     ->addPathToScan(__DIR__.'/tests', isDev: true)
-    ->ignoreErrorsOnPackages(['symfony/http-client', 'symfony/http-client-contracts', 'doctrine/dbal', 'doctrine/orm', 'symfony/console', 'symfony/remote-event', 'symfony/webhook'], [ErrorType::DEV_DEPENDENCY_IN_PROD])
+    ->ignoreErrorsOnPackages(['symfony/http-client', 'symfony/http-client-contracts', 'doctrine/dbal', 'doctrine/orm', 'symfony/console', 'symfony/remote-event', 'symfony/scheduler', 'symfony/webhook'], [ErrorType::DEV_DEPENDENCY_IN_PROD])
     ->ignoreUnknownFunctions(['Symfony\Component\DependencyInjection\Loader\Configurator\service']);

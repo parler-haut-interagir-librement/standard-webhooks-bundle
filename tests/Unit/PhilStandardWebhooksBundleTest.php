@@ -12,12 +12,16 @@ use Phil\StandardWebhooks\Tolerance;
 use Phil\StandardWebhooks\VerificationKeyProvider;
 use Phil\StandardWebhooks\Verifier;
 use Phil\StandardWebhooks\WebhookReceiver;
+use Phil\StandardWebhooksBundle\Application\ProcessedRetention;
+use Phil\StandardWebhooksBundle\Application\PurgeProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Application\SigningKeys;
 use Phil\StandardWebhooksBundle\Infrastructure\Console\GenerateKeyCommand;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\DbalProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaListener;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
+use Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler;
+use Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
 use Phil\StandardWebhooksBundle\PhilStandardWebhooksBundle;
@@ -38,10 +42,10 @@ final class PhilStandardWebhooksBundleTest extends TestCase
 {
     public function testTheServicesFollowTheConfiguration(): void
     {
-        $container = $this->load([['signing_keys' => ['whsk_a', 'whsec_b'], 'verification_keys' => ['whpk_c'], 'tolerance' => 120, 'audience' => 'receiver-1', 'max_body_bytes' => 4096, 'receiver' => 'partner.v2', 'connection' => 'webhooks', 'allow_private_networks' => true, 'allow_plain_http' => true, 'allow_localhost' => true]]);
+        $container = $this->load([['signing_keys' => ['whsk_a', 'whsec_b'], 'verification_keys' => ['whpk_c'], 'tolerance' => 120, 'audience' => 'receiver-1', 'max_body_bytes' => 4096, 'receiver' => 'partner.v2', 'connection' => 'webhooks', 'allow_private_networks' => true, 'allow_plain_http' => true, 'allow_localhost' => true, 'processed_retention' => 'PT4M']]);
 
         self::assertSame('phil_standard_webhooks', $this->extension()->getAlias());
-        self::assertSame(['service_container', Signer::class, Verifier::class, 'phil_standard_webhooks.tolerance', SigningKeys::class, FixedKeys::class, WebhookReceiver::class, VerifiedWebhookResolver::class, WebhookSender::class, GenerateKeyCommand::class, DbalProcessedWebhooks::class, ProcessedWebhookSchemaListener::class], array_keys($container->getDefinitions()));
+        self::assertSame(['service_container', Signer::class, Verifier::class, 'phil_standard_webhooks.tolerance', SigningKeys::class, FixedKeys::class, WebhookReceiver::class, VerifiedWebhookResolver::class, WebhookSender::class, GenerateKeyCommand::class, DbalProcessedWebhooks::class, ProcessedWebhookSchemaListener::class, ProcessedRetention::class, PurgeProcessedWebhooksHandler::class, ProcessedWebhooksSchedule::class], array_keys($container->getDefinitions()));
         self::assertSame([[Tolerance::class, 'ofSeconds'], [120]], [$container->getDefinition('phil_standard_webhooks.tolerance')->getFactory(), $container->getDefinition('phil_standard_webhooks.tolerance')->getArguments()]);
         self::assertSame([[SigningKeys::class, 'fromStrings'], [['whsk_a', 'whsec_b']]], [$container->getDefinition(SigningKeys::class)->getFactory(), $container->getDefinition(SigningKeys::class)->getArguments()]);
         self::assertSame([[FixedKeys::class, 'fromStrings'], [['whpk_c']]], [$container->getDefinition(FixedKeys::class)->getFactory(), $container->getDefinition(FixedKeys::class)->getArguments()]);
@@ -62,6 +66,11 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertTrue($container->getAlias(ProcessedWebhookRepository::class)->isPublic());
         self::assertEquals([$connection], $container->getDefinition(ProcessedWebhookSchemaListener::class)->getArguments());
         self::assertSame([['event' => 'postGenerateSchema', 'connection' => 'webhooks']], $container->getDefinition(ProcessedWebhookSchemaListener::class)->getTag('doctrine.event_listener'));
+
+        self::assertSame([[ProcessedRetention::class, 'of'], ['PT4M', 120]], [$container->getDefinition(ProcessedRetention::class)->getFactory(), $container->getDefinition(ProcessedRetention::class)->getArguments()]);
+        self::assertEquals([new Reference(DbalProcessedWebhooks::class), new Reference(ProcessedRetention::class), $clock], $container->getDefinition(PurgeProcessedWebhooksHandler::class)->getArguments());
+        self::assertSame([['handles' => PurgeProcessedWebhooks::class]], $container->getDefinition(PurgeProcessedWebhooksHandler::class)->getTag('messenger.message_handler'));
+        self::assertSame([['name' => 'phil_standard_webhooks']], $container->getDefinition(ProcessedWebhooksSchedule::class)->getTag('scheduler.schedule_provider'));
     }
 
     public function testTheDefaults(): void
@@ -75,6 +84,10 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertSame([false, false, false], [$container->getDefinition(WebhookSender::class)->getArgument('$allowPrivateNetworks'), $container->getDefinition(WebhookSender::class)->getArgument('$allowPlainHttp'), $container->getDefinition(WebhookSender::class)->getArgument('$allowLocalhost')], 'Deliveries go to https URLs outside private networks and localhost by default.');
         self::assertEquals([new Reference('doctrine.dbal.default_connection'), 'default'], $container->getDefinition(DbalProcessedWebhooks::class)->getArguments());
         self::assertSame(1_048_576, $container->getDefinition(VerifiedWebhookResolver::class)->getArgument(2), 'A body is read up to 1 MiB by default.');
+        self::assertSame(['P7D', 300], $container->getDefinition(ProcessedRetention::class)->getArguments(), 'The processed ids are kept a week by default.');
+        self::assertFalse($this->load([['connection' => null]])->hasDefinition(PurgeProcessedWebhooksHandler::class), 'Without the table, the application purges its own repository.');
+        self::assertFalse($this->load([['connection' => null]])->hasDefinition(ProcessedWebhooksSchedule::class));
+        self::assertFalse($this->load([['connection' => null]])->hasDefinition(ProcessedRetention::class));
         self::assertFalse($this->load([['connection' => null]])->hasDefinition(DbalProcessedWebhooks::class));
         self::assertFalse($this->load([['connection' => null]])->hasAlias(ProcessedWebhookRepository::class));
         self::assertFalse($this->load([['connection' => null]])->hasDefinition(ProcessedWebhookSchemaListener::class));
@@ -140,7 +153,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
 
     public function testARefusedConfiguration(): void
     {
-        foreach ([[['audience' => ''], 'The audience is a name, or null to accept any'], [['tolerance' => 0], 'Should be greater than or equal to 1'], [['max_body_bytes' => 0], 'Should be greater than or equal to 1'], [['receiver' => ''], 'The receiver is a name of 1 to 64 letters'], [['receiver' => str_repeat('a', 65)], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 'shop partner'], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 12], 'The receiver is a name of 1 to 64 letters']] as [$config, $message]) {
+        foreach ([[['audience' => ''], 'The audience is a name, or null to accept any'], [['tolerance' => 0], 'Should be greater than or equal to 1'], [['max_body_bytes' => 0], 'Should be greater than or equal to 1'], [['receiver' => ''], 'The receiver is a name of 1 to 64 letters'], [['receiver' => str_repeat('a', 65)], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 'shop partner'], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 12], 'The receiver is a name of 1 to 64 letters'], [['processed_retention' => 'PT9M'], 'A retention of PT9M, 540 seconds, is shorter than twice the timestamp tolerance, 600 seconds'], [['processed_retention' => 'PT4M', 'tolerance' => 121], 'shorter than twice the timestamp tolerance, 242 seconds'], [['processed_retention' => '7 days'], 'A retention is an ISO 8601 duration'], [['processed_retention' => 7], 'The processed_retention is an ISO 8601 duration, such as "P7D"']] as [$config, $message]) {
             try {
                 $this->load([$config]);
                 self::fail($message);
@@ -149,6 +162,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
             }
         }
 
+        self::assertSame(['PT10M', 300], $this->load([['processed_retention' => 'PT10M']])->getDefinition(ProcessedRetention::class)->getArguments(), 'Twice the tolerance is the shortest retention.');
         self::assertSame(['a'], [] === $this->load([['audience' => 'a']])->getDefinition(WebhookReceiver::class)->getArguments() ? [] : [$this->load([['audience' => 'a']])->getDefinition(WebhookReceiver::class)->getArgument(2)]);
     }
 

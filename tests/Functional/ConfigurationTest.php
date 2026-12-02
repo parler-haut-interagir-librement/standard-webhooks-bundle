@@ -13,8 +13,8 @@ use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
- * A key the bundle does not know, an empty audience or a tolerance under one second stop the kernel rather than
- * being silently ignored.
+ * A key the bundle does not know, an empty audience, a tolerance under one second or a retention of the processed
+ * ids shorter than twice the tolerance stop the kernel rather than being silently ignored.
  */
 #[CoversClass(PhilStandardWebhooksBundle::class)]
 final class ConfigurationTest extends KernelTestCase
@@ -38,6 +38,7 @@ final class ConfigurationTest extends KernelTestCase
             [['secret' => TestKernel::HMAC_SECRET], 'Unrecognized option "secret" under "phil_standard_webhooks"'],
             [['audience' => ''], 'The audience is a name, or null to accept any'],
             [['tolerance' => 0], 'Should be greater than or equal to 1'],
+            [['processed_retention' => 'PT5M'], 'A retention of PT5M, 300 seconds, is shorter than twice the timestamp tolerance, 600 seconds'],
         ] as [$configuration, $message]) {
             try {
                 self::bootKernel(['configuration' => $configuration]);

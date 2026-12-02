@@ -4,6 +4,20 @@ All notable changes to `phil/standard-webhooks-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.4.1-alpha - 2026-12-02
+
+### Added
+
+- `processed_retention`, `P7D` by default: how long a processed id is kept, an ISO 8601 duration of at least twice
+  the `tolerance`, since a first attempt may be processed up to one tolerance before its timestamp and a replay
+  accepted up to one tolerance after; a shorter one, or one that is not a duration, is refused at build time.
+  `ProcessedRetention` holds it.
+- With `symfony/scheduler`, the schedule `phil_standard_webhooks`, `ProcessedWebhooksSchedule`: once a day,
+  `PurgeProcessedWebhooks`, which carries nothing, and `PurgeProcessedWebhooksHandler`, which forgets the ids processed
+  longer ago than `processed_retention`. The schedule is stateful and sends only the last missed run after a stop,
+  defaults prepended to `scheduler.schedules` so that the application's own win. Without a connection, nothing is
+  scheduled.
+
 ## 0.4.0-alpha - 2026-12-01
 
 ### Security

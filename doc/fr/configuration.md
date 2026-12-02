@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=67e7fa2459a6bda9f72bfab9c39f3ef209908353d6b5d5745a0f876d4ad71ff0 -->
+<!-- phil-dev source-sha256=40ae921422ca30d02c8660a3c6c3623bd21379d235ced4a68aba4a76747ff9f6 -->
 # Configuration
 
 ```yaml
@@ -22,6 +22,9 @@ phil_standard_webhooks:
     # The Doctrine connection that keeps the processed ids; null keeps them elsewhere. "default" when left out,
     # null without DoctrineBundle.
     connection: default
+    # How long a processed id is kept, an ISO 8601 duration of at least twice the tolerance; with symfony/scheduler,
+    # the daily schedule phil_standard_webhooks forgets the older ones. "P7D" when left out.
+    processed_retention: P7D
     # Whether deliveries may go to a loopback, private, link-local or reserved address. false when left out.
     allow_private_networks: false
     # Whether deliveries may go to an http URL rather than https only. false when left out.
@@ -60,6 +63,8 @@ protègent de la même façon les livraisons de `webhook.transport`, `allow_priv
 | `tolerance: 0` | `Should be greater than or equal to 1` |
 | `max_body_bytes: 0` | `Should be greater than or equal to 1` |
 | `receiver: 'shop partner'`, ou de plus de 64 octets | `The receiver is a name of 1 to 64 letters, digits, "_", "." or "-"` |
+| `processed_retention: PT5M` avec `tolerance: 300` | `A retention of PT5M, 300 seconds, is shorter than twice the timestamp tolerance, 600 seconds` |
+| `processed_retention: '7 days'` | `A retention is an ISO 8601 duration, such as "P7D"` |
 | `webhook_transport: true` sans `symfony/webhook` | `Signing the deliveries of webhook.transport needs symfony/webhook` |
 
 ## Générer des clés
@@ -85,6 +90,8 @@ l'application.
 | `Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport` | Avec `webhook_transport: true` ; décore `webhook.transport`, à l'intérieur de l'enregistrement que fait le composant pour les tests |
 | `webhook.http_client` | Celui du composant, avec `webhook_transport: true` et sans `allow_private_networks`, sauf si l'application désactive `webhook.no_private_network` ; le client HTTP du transport, dans `NoPrivateNetworkHttpClient` |
 | `Phil\StandardWebhooks\ProcessedWebhookRepository` | Public ; un alias de `DbalProcessedWebhooks`, avec une connexion et le `receiver` configuré |
+| `Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule` | Avec une connexion et `symfony/scheduler` ; la planification `phil_standard_webhooks` |
+| `Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler` | Avec la planification ; traite `PurgeProcessedWebhooks` |
 
 ## Les clés qui changent
 

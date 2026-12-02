@@ -21,6 +21,9 @@ phil_standard_webhooks:
     # The Doctrine connection that keeps the processed ids; null keeps them elsewhere. "default" when left out,
     # null without DoctrineBundle.
     connection: default
+    # How long a processed id is kept, an ISO 8601 duration of at least twice the tolerance; with symfony/scheduler,
+    # the daily schedule phil_standard_webhooks forgets the older ones. "P7D" when left out.
+    processed_retention: P7D
     # Whether deliveries may go to a loopback, private, link-local or reserved address. false when left out.
     allow_private_networks: false
     # Whether deliveries may go to an http URL rather than https only. false when left out.
@@ -57,6 +60,8 @@ guard the deliveries of `webhook.transport` the same way, `allow_private_network
 | `tolerance: 0` | `Should be greater than or equal to 1` |
 | `max_body_bytes: 0` | `Should be greater than or equal to 1` |
 | `receiver: 'shop partner'`, or longer than 64 bytes | `The receiver is a name of 1 to 64 letters, digits, "_", "." or "-"` |
+| `processed_retention: PT5M` with `tolerance: 300` | `A retention of PT5M, 300 seconds, is shorter than twice the timestamp tolerance, 600 seconds` |
+| `processed_retention: '7 days'` | `A retention is an ISO 8601 duration, such as "P7D"` |
 | `webhook_transport: true` without `symfony/webhook` | `Signing the deliveries of webhook.transport needs symfony/webhook` |
 
 ## Generating keys
@@ -81,6 +86,8 @@ The command prints the keys once and keeps nothing: put the secret in the applic
 | `Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport` | With `webhook_transport: true`; decorates `webhook.transport`, inside the component's recording for tests |
 | `webhook.http_client` | The component's own, with `webhook_transport: true` and without `allow_private_networks`, unless the application disables `webhook.no_private_network`; the transport's HTTP client in `NoPrivateNetworkHttpClient` |
 | `Phil\StandardWebhooks\ProcessedWebhookRepository` | Public; an alias of `DbalProcessedWebhooks`, with a connection and the configured `receiver` |
+| `Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule` | With a connection and `symfony/scheduler`; the schedule `phil_standard_webhooks` |
+| `Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler` | With the schedule; handles `PurgeProcessedWebhooks` |
 
 ## Keys that change
 

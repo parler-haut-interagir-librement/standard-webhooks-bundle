@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=1f8b950133a9ea80d6dd61f0ac70f041262bc5f20306bd6630b904db239b321d -->
+<!-- phil-dev source-sha256=f15153c37cf20fcdbaa84e47d2b53cf0105eaa818eebf953bb1c57e1882eed60 -->
 # Points d'extension
 
 Ce qu'une application implémente, remplace, configure ou utilise. Les ports et leurs invariants sont ceux de
@@ -22,6 +22,8 @@ Chacun est un alias que l'application fait pointer vers un service à elle — v
 | `verification_keys` | Les clés avec lesquelles les livraisons sont vérifiées |
 | `tolerance`, `audience` | L'écart permis entre un horodatage et l'horloge, et le nom du récepteur |
 | `connection` | Là où les identifiants traités sont gardés ; `null` pour un stockage propre à l'application |
+| `processed_retention` | Combien de temps les identifiants traités sont gardés avant la purge quotidienne, au moins deux fois la tolérance |
+| `scheduler.schedules.phil_standard_webhooks` (celles du Scheduler) | Avec état et la dernière exécution manquée seulement par défaut ; les options de l'application, comme un `lock_factory`, l'emportent |
 | `allow_private_networks`, `allow_plain_http` | Si les livraisons peuvent aller vers des adresses privées et en HTTP simple — pour des récepteurs auxquels l'application elle-même fait confiance |
 | `webhook_transport` | Si le `webhook.transport` du composant Webhook signe selon Standard Webhooks, avec `symfony/webhook` |
 | `webhook.no_private_network` (celui du composant) | Activé par le bundle avec `webhook_transport` sauf avec `allow_private_networks` ; l'`allow_list`, le `subnets` ou l'`enabled` de l'application l'emporte |

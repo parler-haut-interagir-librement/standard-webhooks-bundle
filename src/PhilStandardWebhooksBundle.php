@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Phil\StandardWebhooksBundle;
 
+use InvalidArgumentException;
 use Override;
 use Phil\StandardWebhooksBundle\Application\Library;
+use Phil\StandardWebhooksBundle\Application\ProcessedRetention;
+use Phil\StandardWebhooksBundle\Application\PurgeProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Application\SigningKeys;
 use Phil\StandardWebhooksBundle\Infrastructure\Console\GenerateKeyCommand;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\DbalProcessedWebhooks;
@@ -13,6 +16,8 @@ use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaLi
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookTable;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
+use Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler;
+use Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -24,13 +29,15 @@ use Symfony\Component\DependencyInjection\Kernel\AbstractBundle;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Component\Webhook\Server\TransportInterface;
 
 /**
  * Standard Webhooks in a Symfony application, on `phil/standard-webhooks`: the keys it signs and verifies with, from
  * its configuration; the receiver, and the `VerifiedWebhook` controller argument; a sender over Symfony's HTTP
  * client, or the Webhook component's `webhook.transport` signed by the bundle; the processed ids in a table of a
- * Doctrine connection; and a command that generates keys.
+ * Doctrine connection, forgotten after `processed_retention` by the daily schedule `phil_standard_webhooks` when
+ * `symfony/scheduler` is installed; and a command that generates keys.
  *
  * Keys are read when first used, not when the container is built, so that they can come from environment variables;
  * the verification keys by the first request with a `VerifiedWebhook` argument only. Deliveries go to `https` URLs
@@ -42,6 +49,11 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
      * The configuration of symfony/webhook, also given under `framework.webhook`.
      */
     private const string WEBHOOK_EXTENSION = 'webhook';
+
+    /**
+     * The configuration of symfony/scheduler, also given under `framework.scheduler`.
+     */
+    private const string SCHEDULER_EXTENSION = 'scheduler';
 
     #[Override]
     protected string $extensionAlias = 'phil_standard_webhooks';
@@ -91,6 +103,14 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
                     ->info('The Doctrine connection that keeps the processed ids; null keeps them elsewhere.')
                     ->defaultValue('default')
                 ->end()
+                ->scalarNode('processed_retention')
+                    ->info("How long a processed id is kept, an ISO 8601 duration: at least twice the tolerance, and longer than the senders' whole retry schedule. The daily schedule phil_standard_webhooks forgets the older ones.")
+                    ->defaultValue(ProcessedRetention::DEFAULT)
+                    ->validate()
+                        ->ifTrue(static fn (mixed $retention): bool => !\is_string($retention))
+                        ->thenInvalid('The processed_retention is an ISO 8601 duration, such as "P7D": %s.')
+                    ->end()
+                ->end()
                 ->booleanNode('allow_private_networks')
                     ->info('Whether deliveries may go to a loopback, private, link-local or reserved address; false guards against server-side request forgery.')
                     ->defaultFalse()
@@ -111,6 +131,9 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
                         ->thenInvalid('Signing the deliveries of webhook.transport needs symfony/webhook: install it, or set webhook_transport to false.')
                     ->end()
                 ->end()
+            ->end()
+            ->validate()
+                ->always($this->retentionOutlastsTheTolerance(...))
             ->end();
     }
 
@@ -123,10 +146,17 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
      * enabled too, so that the HTTP client of `webhook.transport` refuses a host that resolves to a loopback, private,
      * link-local or reserved address. Both settings are prepended, so that the application's own `signature_format`
      * and `no_private_network` win.
+     *
+     * With the Scheduler, the schedule `phil_standard_webhooks` is stateful and sends only the last missed run after
+     * a stop; the application's own `scheduler.schedules` passes over these defaults.
      */
     #[Override]
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        if ($builder->hasExtension(self::SCHEDULER_EXTENSION)) {
+            $builder->prependExtensionConfig(self::SCHEDULER_EXTENSION, ['schedules' => [ProcessedWebhooksSchedule::NAME => ['stateful' => true, 'process_only_last_missed_run' => true]]]);
+        }
+
         if (!$builder->hasExtension('doctrine')) {
             $builder->prependExtensionConfig('phil_standard_webhooks', ['connection' => null]);
         }
@@ -193,7 +223,45 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             $services->set(ProcessedWebhookSchemaListener::class)
                 ->args([$connection])
                 ->tag('doctrine.event_listener', ['event' => 'postGenerateSchema', 'connection' => $config['connection']]);
+
+            if (interface_exists(ScheduleProviderInterface::class)) {
+                $this->schedulePurge($config, $services, $clock);
+            }
         }
+    }
+
+    /**
+     * The retention checked against the tolerance, at build time: a refusal names both.
+     *
+     * @param array{processed_retention: string, tolerance: int} $config
+     *
+     * @return array{processed_retention: string, tolerance: int}
+     *
+     * @throws InvalidArgumentException when the retention is not a duration, or shorter than twice the tolerance
+     */
+    private function retentionOutlastsTheTolerance(array $config): array
+    {
+        ProcessedRetention::of($config['processed_retention'], $config['tolerance']);
+
+        return $config;
+    }
+
+    /**
+     * The daily purge of the ids older than `processed_retention`: the schedule `phil_standard_webhooks` sends
+     * `PurgeProcessedWebhooks`, which carries nothing, to its handler.
+     *
+     * @param array<array-key, mixed> $config
+     */
+    private function schedulePurge(array $config, ServicesConfigurator $services, Reference $clock): void
+    {
+        $services->set(ProcessedRetention::class)
+            ->factory([ProcessedRetention::class, 'of'])
+            ->args([$config['processed_retention'], $config['tolerance']]);
+        $services->set(PurgeProcessedWebhooksHandler::class)
+            ->args([new Reference(DbalProcessedWebhooks::class), new Reference(ProcessedRetention::class), $clock])
+            ->tag('messenger.message_handler', ['handles' => PurgeProcessedWebhooks::class]);
+        $services->set(ProcessedWebhooksSchedule::class)
+            ->tag('scheduler.schedule_provider', ['name' => ProcessedWebhooksSchedule::NAME]);
     }
 
     /**

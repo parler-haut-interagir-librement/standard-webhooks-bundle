@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=735da0fb83f436186d25280697f4b4e490b6670031e529775d5d88c30b5108c3 -->
+<!-- phil-dev source-sha256=7e00135231bb09282d181bd9dc3ffa33640e80e8e7dd96c531730c4f45c01e6a -->
 # Stockage des identifiants traités
 
 Avec DoctrineBundle, `Phil\StandardWebhooks\ProcessedWebhookRepository` est `DbalProcessedWebhooks`, sur la connexion
@@ -33,12 +33,32 @@ est refusé par une `InvalidArgumentException`.
 
 ## La purge
 
-`purge($before)` oublie les identifiants traités avant un moment donné, ceux de chaque récepteur, et retourne leur nombre. Gardez-les plus
-longtemps que la tolérance et que tout le calendrier de nouvelles tentatives des expéditeurs : une semaine est
-courante.
+`purge($before)` oublie les identifiants traités avant un moment donné, ceux de chaque récepteur, et retourne leur
+nombre.
+
+Avec `symfony/scheduler`, le bundle enregistre la planification `phil_standard_webhooks` : une fois par jour, elle
+envoie `PurgeProcessedWebhooks`, dont le handler oublie les identifiants traités depuis plus longtemps que
+`processed_retention`, `P7D` par défaut. Un worker l'exécute :
+
+```bash
+bin/console messenger:consume scheduler_phil_standard_webhooks
+```
+
+La planification garde son état et n'envoie que la dernière exécution manquée après un arrêt ; les
+`scheduler.schedules.phil_standard_webhooks` de l'application passent par-dessus l'un et l'autre, et lui donnent un
+`lock_factory` quand plusieurs hôtes exécutent le worker. Le message ne transporte rien, et une seconde exécution le
+même jour ne trouve plus rien à oublier.
+
+`processed_retention` est une durée ISO 8601, comme `P7D`, `P30D` ou `PT12H`, d'au moins deux fois la `tolerance` : une
+première tentative peut être traitée jusqu'à une tolérance avant son horodatage, et un rejeu de celle-ci accepté jusqu'à
+une tolérance après, si bien qu'un identifiant oublié plus tôt laisse ce rejeu être traité de nouveau. Gardez-la aussi
+plus longue que tout le calendrier de nouvelles tentatives des expéditeurs, puisque chaque tentative porte le même
+identifiant. Une durée plus courte est refusée à la construction.
+
+Sans le Scheduler, ou avec des identifiants gardés ailleurs, appelez `purge()` depuis une tâche de l'application :
 
 ```php
-$processed->purge($clock->now()->modify('-7 days'));   // from a scheduled task
+$processed->purge($clock->now()->modify('-7 days'));
 ```
 
 ## Mise à niveau depuis la 0.1

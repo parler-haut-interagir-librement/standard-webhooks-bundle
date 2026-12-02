@@ -10,6 +10,8 @@
 | `StandardWebhooksRequestSigner` | Signatures by every key, the event's id, the signature headers replaced in any case, a subscriber's own secret refused unrepeated, no body, no key |
 | `GuardedWebhookTransport` | The canonical URL, each refused URL before any request, the `2xx` bounds, no answer without the receiver's secret; a private target refused by the component's guard, which the application's own replaces |
 | `GenerateKeyCommand` | Both schemes, another refused |
+| `ProcessedRetention` | A week by default, twice the tolerance as the shortest, each part of a duration, a duration that is not one quoted bounded |
+| `PurgeProcessedWebhooksHandler`, `ProcessedWebhooksSchedule` | An id of 8 days forgotten and one of an hour kept, of any receiver; the purge sent once a day; the schedule stateful by default, the application's options over it |
 
 A functional suite boots a kernel with FrameworkBundle, DoctrineBundle on SQLite and the bundle, an endpoint whose
 controller takes a `VerifiedWebhook`, and an HTTP client that hands each request to the same kernel:

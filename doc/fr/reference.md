@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=9939e04edcf2d7aea73f41c7ddb10b863836b753da88f89c4fe5b008f1523aa3 -->
+<!-- phil-dev source-sha256=80063469b5a883204fbbcfa6e9e8bf3834ed5cdcfdcb95d27d5ffe234d7a0588 -->
 # Référence
 
 | Type | Genre | Rôle |
@@ -6,6 +6,8 @@
 | `PhilStandardWebhooksBundle` | `final class`, `AbstractBundle` | Alias `phil_standard_webhooks` ; la configuration et les services |
 | `Application\SigningKeys` | `final readonly class` | Les clés de signature configurées : la courante, et les autres d'une rotation |
 | `Application\Library` | `final class` | Les types de la bibliothèque qu'enregistre le bundle, par nom |
+| `Application\ProcessedRetention` | `final readonly class` | `processed_retention` : une durée ISO 8601 d'au moins deux fois la tolérance ; `before()`, le moment avant lequel les identifiants sont oubliés |
+| `Application\PurgeProcessedWebhooks` | message Messenger | La purge quotidienne ; il ne transporte rien |
 | `Infrastructure\Http\VerifiedWebhookResolver` | résolveur d'arguments de contrôleur | Un argument `VerifiedWebhook`, vérifié ; `413`, `400` ou `401` ; le corps borné avant d'être lu en entier ; le récepteur construit seulement pour un tel argument |
 | `Infrastructure\Http\WebhookSender` | service | Une tentative signée par le client HTTP de Symfony, vers des URL `https` hors des réseaux privés, sauf permission |
 | `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` de `symfony/webhook` | À la place de `webhook.signer` : le corps sérialisé, signé avec les clés configurées et l'identifiant de l'événement ; `SUBSCRIBER_SECRET`, le seul secret donné à un abonné |
@@ -14,6 +16,8 @@
 | `Infrastructure\Doctrine\DbalProcessedWebhooks` | `ProcessedWebhookRepository` | Les identifiants traités d'un récepteur dans leur table ; `forReceiver()`, `purge()` |
 | `Infrastructure\Doctrine\ProcessedWebhookTable` | schéma | `phil_standard_webhooks_processed`, à clé le récepteur et l'identifiant |
 | `Infrastructure\Doctrine\ProcessedWebhookSchemaListener` | écouteur Doctrine | La table dans le schéma de l'ORM |
+| `Infrastructure\Messenger\PurgeProcessedWebhooksHandler` | handler Messenger | Oublie les identifiants traités depuis plus longtemps que la rétention |
+| `Infrastructure\Scheduler\ProcessedWebhooksSchedule` | `ScheduleProviderInterface` de `symfony/scheduler` | La planification `phil_standard_webhooks` : `PurgeProcessedWebhooks` une fois par jour |
 | `Infrastructure\Console\GenerateKeyCommand` | commande console | `phil:standard-webhooks:generate-key` |
 
 Les types du protocole — `WebhookReceiver`, `VerifiedWebhook`, les clés, les exceptions — sont ceux de

@@ -31,11 +31,29 @@ refused with an `InvalidArgumentException`.
 
 ## Purging
 
-`purge($before)` forgets the ids processed before a moment, those of every receiver, and returns how many. Keep them longer than the
-tolerance and the senders' whole retry schedule: a week is common.
+`purge($before)` forgets the ids processed before a moment, those of every receiver, and returns how many.
+
+With `symfony/scheduler`, the bundle registers the schedule `phil_standard_webhooks`: once a day, it sends
+`PurgeProcessedWebhooks`, whose handler forgets the ids processed longer ago than `processed_retention`, `P7D` by
+default. A worker runs it:
+
+```bash
+bin/console messenger:consume scheduler_phil_standard_webhooks
+```
+
+The schedule is stateful and sends only the last missed run after a stop; the application's own
+`scheduler.schedules.phil_standard_webhooks` passes over both, and gives it a `lock_factory` when several hosts run
+the worker. The message carries nothing, and a second run in the same day finds nothing more to forget.
+
+`processed_retention` is an ISO 8601 duration, such as `P7D`, `P30D` or `PT12H`, of at least twice the `tolerance`: a
+first attempt may be processed up to one tolerance before its timestamp, and a replay of it accepted up to one
+tolerance after, so that an id forgotten sooner lets that replay be processed again. Keep it longer than the senders'
+whole retry schedule too, since every attempt carries the same id. A shorter one is refused at build time.
+
+Without the Scheduler, or with ids kept elsewhere, call `purge()` from the application's own task:
 
 ```php
-$processed->purge($clock->now()->modify('-7 days'));   // from a scheduled task
+$processed->purge($clock->now()->modify('-7 days'));
 ```
 
 ## Upgrading from 0.1
