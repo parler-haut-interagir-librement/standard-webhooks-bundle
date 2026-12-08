@@ -26,7 +26,7 @@ final class StandardWebhooksRequestSignerTest extends TestCase
 {
     private const string BODY = '{"timestamp":"2026-10-31T12:00:00Z","data":{},"type":"invoice.paid"}';
 
-    private const string NOW = '2026-11-03 12:00';
+    private const string NOW = '2026-11-03 12:00 UTC';
 
     public function testTheBodyIsSignedWithTheConfiguredKeysAndTheEventsId(): void
     {
@@ -137,7 +137,7 @@ final class StandardWebhooksRequestSignerTest extends TestCase
 
     public function testNoSigningKeyIsAnError(): void
     {
-        $this->expectExceptionObject(new LogicException('No signing key is configured: set phil_standard_webhooks.signing_keys.'));
+        $this->expectExceptionObject(new LogicException('No signing key is configured: set phil_standard_webhooks.signing_keys, or have its signing_key_source give one.'));
 
         $this->signer(new SigningKeys())->configure($this->event('msg_1'), StandardWebhooksRequestSigner::SUBSCRIBER_SECRET, new HttpOptions()->setBody(self::BODY));
     }

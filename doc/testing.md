@@ -3,7 +3,8 @@
 | Area | What is covered |
 |---|---|
 | `PhilStandardWebhooksBundle` | Every service, argument, alias and tag; the defaults; no Doctrine connection without DoctrineBundle; refused configurations |
-| `SigningKeys` | The current key and the others, none configured, no key in a stack trace |
+| `SigningKeys` | The current key and the others, none configured, no key in a stack trace, their own source |
+| `CachedSigningKeySource` | The source asked once per lifetime, five minutes by default, a failure not remembered, a lifetime of one second at least |
 | `VerifiedWebhookResolver` | The verified argument, other arguments left alone, `400` and `401` with the reason |
 | `WebhookSender`, `DeliveryFailed` | Headers, signatures by every key, a retry's id, the `2xx` bounds, no answer, no client |
 | `DbalProcessedWebhooks`, `ProcessedWebhookTable`, the schema listener | Claims once in UTC, purges, each platform's insert, the table on its own connection, the binary collation on MySQL and MariaDB |
@@ -16,9 +17,10 @@
 A functional suite boots a kernel with FrameworkBundle, DoctrineBundle on SQLite and the bundle, an endpoint whose
 controller takes a `VerifiedWebhook`, and an HTTP client that hands each request to the same kernel:
 `WebhookEndpointTest` sends with `WebhookSender` and receives — both schemes, a key found on reload, a retry
-processed once, each refusal —; `WebhookTransportTest` sends through the Webhook component's `webhook.transport` and asserts the deliveries with
-FrameworkBundle's `WebhookAssertionsTrait`; `ConfigurationTest` boots and refuses. Installed on its own, where FrameworkBundle
-is a development requirement, the suite is skipped.
+processed once, each refusal —; `WebhookTransportTest` sends through the Webhook component's `webhook.transport` and
+asserts the deliveries with FrameworkBundle's `WebhookAssertionsTrait`; `RemoteSigningKeysTest` signs with the keys
+of a remote store, asked once; `ConfigurationTest` boots and refuses. Installed on its own, where FrameworkBundle is
+a development requirement, the suite is skipped.
 
 ```sh
 vendor/bin/phpunit packages/standard-webhooks-bundle/tests

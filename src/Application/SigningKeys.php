@@ -12,8 +12,10 @@ use SensitiveParameter;
 /**
  * The keys this application signs with, as configured: the first is the current one; the others, during a
  * rotation, sign beside it so that receivers that know only the old key keep accepting.
+ *
+ * Fixed keys are their own source.
  */
-final readonly class SigningKeys
+final readonly class SigningKeys implements SigningKeySource
 {
     /** @var list<SigningKey> */
     private array $keys;
@@ -45,10 +47,15 @@ final readonly class SigningKeys
     public function split(): array
     {
         if ([] === $this->keys) {
-            throw new LogicException('No signing key is configured: set phil_standard_webhooks.signing_keys.');
+            throw new LogicException('No signing key is configured: set phil_standard_webhooks.signing_keys, or have its signing_key_source give one.');
         }
 
         return [$this->keys[0], \array_slice($this->keys, 1)];
+    }
+
+    public function signingKeys(): self
+    {
+        return $this;
     }
 
     public function isEmpty(): bool

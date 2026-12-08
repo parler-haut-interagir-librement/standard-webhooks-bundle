@@ -29,6 +29,9 @@ final class SigningKeysTest extends TestCase
         self::assertFalse(new SigningKeys($old)->isEmpty());
         self::assertTrue(new SigningKeys()->isEmpty());
         self::assertSame(['keys' => 1], new SigningKeys($old)->__debugInfo());
+
+        $fixed = new SigningKeys($old);
+        self::assertSame($fixed, $fixed->signingKeys(), 'Fixed keys are their own source.');
     }
 
     public function testTheKeysStayOutOfAStackTrace(): void
@@ -50,7 +53,7 @@ final class SigningKeysTest extends TestCase
     public function testNoKeySignsNothing(): void
     {
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessageIsOrContains('No signing key is configured: set phil_standard_webhooks.signing_keys.');
+        $this->expectExceptionMessageIsOrContains('No signing key is configured: set phil_standard_webhooks.signing_keys, or have its signing_key_source give one.');
 
         SigningKeys::fromStrings([])->split();
     }

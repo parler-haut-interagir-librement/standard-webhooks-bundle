@@ -8,7 +8,7 @@ use LogicException;
 use Phil\StandardWebhooks\Signer;
 use Phil\StandardWebhooks\WebhookId;
 use Phil\StandardWebhooks\WebhookTimestamp;
-use Phil\StandardWebhooksBundle\Application\SigningKeys;
+use Phil\StandardWebhooksBundle\Application\SigningKeySource;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Component\HttpClient\HttpOptions;
@@ -17,10 +17,10 @@ use Symfony\Component\Webhook\Server\RequestConfiguratorInterface;
 
 /**
  * The signer of the Webhook component's `webhook.transport`, in place of its `webhook.signer`: the body the component
- * serialized, signed per Standard Webhooks with the configured signing keys, as `WebhookSender` signs it. The event's
- * id is the `webhook-id`, the same on every attempt of one event; the timestamp is the clock's; the three signature
- * headers replace any header of the same name, whatever its case. The request follows no redirect and waits
- * `$timeout` seconds at most.
+ * serialized, signed per Standard Webhooks with the keys of the signing key source, as `WebhookSender` signs it. The
+ * event's id is the `webhook-id`, the same on every attempt of one event; the timestamp is the clock's; the three
+ * signature headers replace any header of the same name, whatever its case. The request follows no redirect and
+ * waits `$timeout` seconds at most.
  *
  * A subscriber's own secret is never a key: it would travel, serialized, with each `SendWebhookMessage` a Messenger
  * transport queues. Every subscriber is given {@see self::SUBSCRIBER_SECRET} instead, and any other secret is refused
@@ -41,7 +41,7 @@ final readonly class StandardWebhooksRequestSigner implements RequestConfigurato
 
     public function __construct(
         private Signer $signer,
-        private SigningKeys $keys,
+        private SigningKeySource $keys,
         private ClockInterface $clock,
         private float $timeout = 10.0,
     ) {
@@ -60,7 +60,7 @@ final readonly class StandardWebhooksRequestSigner implements RequestConfigurato
             throw new LogicException('The body of a webhook must be serialized to a string before it is signed: keep the body configurator of webhook.transport.');
         }
 
-        [$key, $others] = $this->keys->split();
+        [$key, $others] = $this->keys->signingKeys()->split();
         $signed = $this->signer->sign(WebhookId::fromString($event->getId()), WebhookTimestamp::fromDateTime($this->clock->now()), $body, $key, ...$others);
 
         $options

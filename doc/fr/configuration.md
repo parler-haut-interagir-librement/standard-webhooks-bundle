@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=40ae921422ca30d02c8660a3c6c3623bd21379d235ced4a68aba4a76747ff9f6 -->
+<!-- phil-dev source-sha256=a60ed5d4701007f4f1ef6335964d3dd72c20b48e5ae26684357b81481fdc64f7 -->
 # Configuration
 
 ```yaml
@@ -7,6 +7,12 @@ phil_standard_webhooks:
     # The keys this application signs with: whsk_ (v1a) or whsec_ (v1). The first is the current one; during a
     # rotation, the others sign beside it, so that receivers that know only the old key keep accepting.
     signing_keys: ['%env(WEBHOOK_SIGNING_KEY)%']
+    # The id of a service of the application's own, a SigningKeySource, that reads the signing keys from a remote
+    # store in place of signing_keys. null, the default, signs with signing_keys.
+    signing_key_source: null
+    # How many seconds the keys of signing_key_source are kept in memory before the store is asked again. 300 when
+    # left out.
+    signing_key_lifetime: 300
     # The keys deliveries are verified with: whpk_ (v1a) or whsec_ (v1).
     verification_keys: ['%env(PARTNER_PUBLIC_KEY)%']
     # How many seconds a delivery's timestamp may be from the clock, either way. 300 when left out.
@@ -62,6 +68,9 @@ protègent de la même façon les livraisons de `webhook.transport`, `allow_priv
 | `audience: ''` | `The audience is a name, or null to accept any` |
 | `tolerance: 0` | `Should be greater than or equal to 1` |
 | `max_body_bytes: 0` | `Should be greater than or equal to 1` |
+| `signing_key_source: ''` | `The signing_key_source is the id of a service, or null to sign with signing_keys` |
+| `signing_key_lifetime: 0` | `Should be greater than or equal to 1` |
+| `signing_key_source` à côté de `signing_keys` | `The signing keys come from signing_keys or from signing_key_source, not from both` |
 | `receiver: 'shop partner'`, ou de plus de 64 octets | `The receiver is a name of 1 to 64 letters, digits, "_", "." or "-"` |
 | `processed_retention: PT5M` avec `tolerance: 300` | `A retention of PT5M, 300 seconds, is shorter than twice the timestamp tolerance, 600 seconds` |
 | `processed_retention: '7 days'` | `A retention is an ISO 8601 duration, such as "P7D"` |
@@ -85,6 +94,8 @@ l'application.
 | `Phil\StandardWebhooks\VerificationKeyProvider` | Un alias de `Phil\StandardWebhooks\FixedKeys`, les clés configurées |
 | `Phil\StandardWebhooks\Signer`, `Phil\StandardWebhooks\Verifier` | Ceux de la bibliothèque |
 | `Phil\StandardWebhooksBundle\Application\SigningKeys` | Les clés de signature configurées |
+| `Phil\StandardWebhooksBundle\Application\SigningKeySource` | Un alias de `SigningKeys`, ou de `CachedSigningKeySource` avec `signing_key_source` ; ce avec quoi les expéditeurs signent |
+| `Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource` | Avec `signing_key_source` ; la source de l'application, interrogée une fois par `signing_key_lifetime` |
 | `Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender` | Public ; sur le service `http_client` |
 | `Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner` | Avec `webhook_transport: true` ; décore `webhook.signer` |
 | `Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport` | Avec `webhook_transport: true` ; décore `webhook.transport`, à l'intérieur de l'enregistrement que fait le composant pour les tests |
@@ -109,3 +120,44 @@ services:
 
 Il en va de même pour `Phil\StandardWebhooks\ProcessedWebhookRepository`, pour garder les identifiants traités
 ailleurs.
+
+### Des clés de signature dans un magasin distant
+
+Pour des clés de signature gardées dans un gestionnaire de secrets, un KMS ou un coffre, et renouvelées là sans
+déploiement, écrivez une `Phil\StandardWebhooksBundle\Application\SigningKeySource` et nommez son service dans
+`signing_key_source`, à la place de `signing_keys`. `WebhookSender` et, avec `webhook_transport: true`,
+`webhook.transport` signent avec ce qu'elle rend, la clé courante en premier.
+
+```php
+namespace App\Webhook;
+
+use Phil\StandardWebhooksBundle\Application\SigningKeys;
+use Phil\StandardWebhooksBundle\Application\SigningKeySource;
+
+final readonly class VaultSigningKeys implements SigningKeySource
+{
+    public function __construct(private VaultClient $vault)
+    {
+    }
+
+    public function signingKeys(): SigningKeys
+    {
+        // The current key first, then those that still sign during a rotation.
+        return SigningKeys::fromStrings($this->vault->read('webhooks/signing-keys'));
+    }
+}
+```
+
+```yaml
+# config/packages/phil_standard_webhooks.yaml
+phil_standard_webhooks:
+    signing_key_source: App\Webhook\VaultSigningKeys
+    signing_key_lifetime: 300
+```
+
+Le bundle interroge la source au plus une fois par `signing_key_lifetime` secondes de chaque processus, et garde ses
+clés **en mémoire seulement**, jamais dans un cache partagé, où elles survivraient au processus. Une rotation atteint
+donc un travailleur en cours dans un délai d'une durée de vie : gardez l'ancienne clé en signature à côté de la
+nouvelle au moins aussi longtemps. Quand le magasin ne peut pas répondre, son exception atteint l'appelant de
+`WebhookSender::send()`, et non une `DeliveryFailed`, puisque aucun récepteur n'a été sollicité ; la livraison n'est
+pas envoyée, l'échec n'est pas retenu, et l'application réessaie selon son propre calendrier.

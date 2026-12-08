@@ -10,12 +10,14 @@ use Phil\StandardWebhooksBundle\Application\Library;
 use Phil\StandardWebhooksBundle\Application\ProcessedRetention;
 use Phil\StandardWebhooksBundle\Application\PurgeProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Application\SigningKeys;
+use Phil\StandardWebhooksBundle\Application\SigningKeySource;
 use Phil\StandardWebhooksBundle\Infrastructure\Console\GenerateKeyCommand;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\DbalProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaListener;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookTable;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
+use Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource;
 use Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler;
 use Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
@@ -34,10 +36,10 @@ use Symfony\Component\Webhook\Server\TransportInterface;
 
 /**
  * Standard Webhooks in a Symfony application, on `phil/standard-webhooks`: the keys it signs and verifies with, from
- * its configuration; the receiver, and the `VerifiedWebhook` controller argument; a sender over Symfony's HTTP
- * client, or the Webhook component's `webhook.transport` signed by the bundle; the processed ids in a table of a
- * Doctrine connection, forgotten after `processed_retention` by the daily schedule `phil_standard_webhooks` when
- * `symfony/scheduler` is installed; and a command that generates keys.
+ * its configuration, or the signing keys from a remote store of its own; the receiver, and the `VerifiedWebhook`
+ * controller argument; a sender over Symfony's HTTP client, or the Webhook component's `webhook.transport` signed by
+ * the bundle; the processed ids in a table of a Doctrine connection, forgotten after `processed_retention` by the
+ * daily schedule `phil_standard_webhooks` when `symfony/scheduler` is installed; and a command that generates keys.
  *
  * Keys are read when first used, not when the container is built, so that they can come from environment variables;
  * the verification keys by the first request with a `VerifiedWebhook` argument only. Deliveries go to `https` URLs
@@ -67,6 +69,19 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
                     ->info('The keys this application signs with, "whsk_" or "whsec_": the first is the current one, the others sign beside it during a rotation.')
                     ->scalarPrototype()->end()
                     ->defaultValue([])
+                ->end()
+                ->scalarNode('signing_key_source')
+                    ->info("The id of a service of the application's own, a SigningKeySource, that reads the signing keys from a remote store in place of signing_keys; null signs with signing_keys.")
+                    ->defaultNull()
+                    ->validate()
+                        ->ifTrue(static fn (mixed $source): bool => null !== $source && (!\is_string($source) || '' === $source))
+                        ->thenInvalid('The signing_key_source is the id of a service, or null to sign with signing_keys: %s.')
+                    ->end()
+                ->end()
+                ->integerNode('signing_key_lifetime')
+                    ->info('How many seconds the keys of signing_key_source are kept in memory before the source is asked again.')
+                    ->min(1)
+                    ->defaultValue(300)
                 ->end()
                 ->arrayNode('verification_keys')
                     ->info('The keys deliveries are verified with, "whpk_" or "whsec_"; a VerificationKeyProvider service of the application\'s own replaces them.')
@@ -134,6 +149,10 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->end()
             ->validate()
                 ->always($this->retentionOutlastsTheTolerance(...))
+            ->end()
+            ->validate()
+                ->ifTrue(static fn (array $config): bool => null !== $config['signing_key_source'] && [] !== $config['signing_keys'])
+                ->thenInvalid('The signing keys come from signing_keys or from signing_key_source, not from both.')
             ->end();
     }
 
@@ -189,6 +208,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
         $services->set(SigningKeys::class)
             ->factory([SigningKeys::class, 'fromStrings'])
             ->args([$config['signing_keys']]);
+        $this->signingKeySource($config, $services, $clock);
         $services->set(Library::FIXED_KEYS)
             ->factory([Library::FIXED_KEYS, 'fromStrings'])
             ->args([$config['verification_keys']]);
@@ -202,7 +222,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->args([new ServiceClosureArgument(new Reference(Library::RECEIVER)), $clock, $config['max_body_bytes']])
             ->tag('controller.argument_value_resolver', ['name' => 'phil_standard_webhooks', 'before' => ['argument_resolver.request_attribute', 'doctrine.orm.entity_value_resolver']]);
         $services->set(WebhookSender::class)
-            ->args([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Library::SIGNER), new Reference(SigningKeys::class), $clock])
+            ->args([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Library::SIGNER), new Reference(SigningKeySource::class), $clock])
             ->arg('$allowPrivateNetworks', $config['allow_private_networks'])
             ->arg('$allowPlainHttp', $config['allow_plain_http'])
             ->arg('$allowLocalhost', $config['allow_localhost'])
@@ -228,6 +248,24 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
                 $this->schedulePurge($config, $services, $clock);
             }
         }
+    }
+
+    /**
+     * The configured keys, or the application's remote source behind a memory of `signing_key_lifetime` seconds.
+     *
+     * @param array<array-key, mixed> $config
+     */
+    private function signingKeySource(array $config, ServicesConfigurator $services, Reference $clock): void
+    {
+        if (!\is_string($config['signing_key_source'])) {
+            $services->alias(SigningKeySource::class, SigningKeys::class);
+
+            return;
+        }
+
+        $services->set(CachedSigningKeySource::class)
+            ->args([new Reference($config['signing_key_source']), $clock, $config['signing_key_lifetime']]);
+        $services->alias(SigningKeySource::class, CachedSigningKeySource::class);
     }
 
     /**
@@ -291,7 +329,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
     {
         $services->set(StandardWebhooksRequestSigner::class)
             ->decorate('webhook.signer')
-            ->args([new Reference(Library::SIGNER), new Reference(SigningKeys::class), $clock]);
+            ->args([new Reference(Library::SIGNER), new Reference(SigningKeySource::class), $clock]);
         $services->set(GuardedWebhookTransport::class)
             ->decorate('webhook.transport')
             ->tag('container.decoration_order', ['within' => 'webhook.transport.traceable'])

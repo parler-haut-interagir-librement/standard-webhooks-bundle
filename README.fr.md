@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=76ba46290b17f19e7b1bc2814ec9f63d00b381615315de213778adb73ecb193c -->
+<!-- phil-dev source-sha256=9d521e5dc95b858f953ce7f83d4621be9be22908d78b4b389723aa40767d3c90 -->
 # phil/standard-webhooks-bundle
 
 **Des livraisons de webhooks vérifiées en arguments de contrôleur, et des webhooks signés envoyés depuis Symfony.**
@@ -25,6 +25,7 @@ traitement : la déduplication et le travail qu'elle protège partagent ainsi un
 |---|---|
 | Configuration : clés de signature et de vérification, tolérance, audience, connexion | Implémenté et testé |
 | `VerifiedWebhookResolver` : l'argument de contrôleur `VerifiedWebhook` | Implémenté et testé |
+| `signing_key_source` : des clés de signature dans un magasin distant, gardées en mémoire `signing_key_lifetime` | Implémenté et testé |
 | `WebhookSender` et `DeliveryFailed` | Implémenté et testé |
 | `webhook.transport` du composant Webhook, signé et protégé (`webhook_transport`) | Implémenté et testé |
 | `DbalProcessedWebhooks`, sa table et son écouteur de schéma | Implémenté et testé |
@@ -35,7 +36,7 @@ traitement : la déduplication et le travail qu'elle protège partagent ainsi un
 | Document | Ce qu'il couvre |
 |---|---|
 | [Installation](doc/fr/installation.md) | Prérequis, enregistrement, la table. |
-| [Configuration](doc/fr/configuration.md) | Chaque clé, la génération de clés, les services, les clés qui changent. |
+| [Configuration](doc/fr/configuration.md) | Chaque clé, la génération de clés, les services, les clés qui changent, des clés de signature dans un magasin distant. |
 | [Réception](doc/fr/receiving.md) | L'argument de contrôleur, la taille d'un corps, les réponses, un point de terminaison complet, plusieurs expéditeurs. |
 | [Envoi](doc/fr/sending.md) | `WebhookSender`, les nouvelles tentatives, les échecs, la protection sur les URL des récepteurs, le composant Webhook, lequel utiliser. |
 | [Stockage](doc/fr/storage.md) | La table des identifiants traités, un récepteur à part des autres, la revendication, la purge quotidienne après `processed_retention`, la mise à niveau depuis la 0.1. |
@@ -68,7 +69,7 @@ $id = $sender->send('https://partner.example/webhooks', $body);   // a WebhookSe
 
 ## Prérequis
 
-PHP 8.5 ou plus récent ; `phil/standard-webhooks` 0.1, qui requiert `ext-sodium` ; `phil/url` 0.1.3, qui requiert les
+PHP 8.5 ou plus récent ; `phil/standard-webhooks` 0.1, qui requiert `ext-sodium` ; `phil/url` 0.1.6, qui requiert les
 extensions intl, mbstring et URI ; `psr/clock` 1.0 ; les composants dependency injection, config, HTTP foundation et
 HTTP kernel de Symfony 8.2. Le client HTTP de Symfony, Doctrine DBAL et ORM avec DoctrineBundle, Symfony Console et Symfony Webhook
 sont facultatifs.

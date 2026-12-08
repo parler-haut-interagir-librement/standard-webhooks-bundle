@@ -15,11 +15,13 @@ use Phil\StandardWebhooks\WebhookReceiver;
 use Phil\StandardWebhooksBundle\Application\ProcessedRetention;
 use Phil\StandardWebhooksBundle\Application\PurgeProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Application\SigningKeys;
+use Phil\StandardWebhooksBundle\Application\SigningKeySource;
 use Phil\StandardWebhooksBundle\Infrastructure\Console\GenerateKeyCommand;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\DbalProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaListener;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
+use Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource;
 use Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler;
 use Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
@@ -56,7 +58,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         $clock = new Reference('clock');
         self::assertEquals([new ServiceClosureArgument(new Reference(WebhookReceiver::class)), $clock, 4096], $container->getDefinition(VerifiedWebhookResolver::class)->getArguments());
         self::assertSame([['name' => 'phil_standard_webhooks', 'before' => ['argument_resolver.request_attribute', 'doctrine.orm.entity_value_resolver']]], $container->getDefinition(VerifiedWebhookResolver::class)->getTag('controller.argument_value_resolver'));
-        self::assertEquals([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Signer::class), new Reference(SigningKeys::class), $clock, '$allowPrivateNetworks' => true, '$allowPlainHttp' => true, '$allowLocalhost' => true], $container->getDefinition(WebhookSender::class)->getArguments());
+        self::assertEquals([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Signer::class), new Reference(SigningKeySource::class), $clock, '$allowPrivateNetworks' => true, '$allowPlainHttp' => true, '$allowLocalhost' => true], $container->getDefinition(WebhookSender::class)->getArguments());
         self::assertTrue($container->getDefinition(WebhookSender::class)->isPublic());
         self::assertTrue($container->getDefinition(GenerateKeyCommand::class)->hasTag('console.command'));
 
@@ -79,6 +81,9 @@ final class PhilStandardWebhooksBundleTest extends TestCase
 
         self::assertSame([300], $container->getDefinition('phil_standard_webhooks.tolerance')->getArguments());
         self::assertSame([[]], $container->getDefinition(SigningKeys::class)->getArguments());
+        self::assertSame(SigningKeys::class, (string) $container->getAlias(SigningKeySource::class), 'The deliveries are signed with signing_keys by default.');
+        self::assertFalse($container->hasDefinition(CachedSigningKeySource::class));
+        self::assertSame(SigningKeys::class, (string) $this->load([['signing_key_source' => null]])->getAlias(SigningKeySource::class));
         self::assertSame([[]], $container->getDefinition(FixedKeys::class)->getArguments());
         self::assertNull($container->getDefinition(WebhookReceiver::class)->getArgument(2));
         self::assertSame([false, false, false], [$container->getDefinition(WebhookSender::class)->getArgument('$allowPrivateNetworks'), $container->getDefinition(WebhookSender::class)->getArgument('$allowPlainHttp'), $container->getDefinition(WebhookSender::class)->getArgument('$allowLocalhost')], 'Deliveries go to https URLs outside private networks and localhost by default.');
@@ -151,9 +156,18 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertSame([], $withoutComponent->getExtensionConfig('webhook'));
     }
 
+    public function testARemoteSourceGivesTheSigningKeys(): void
+    {
+        $container = $this->load([['signing_key_source' => 'app.vault_signing_keys', 'signing_key_lifetime' => 60]]);
+
+        self::assertSame(CachedSigningKeySource::class, (string) $container->getAlias(SigningKeySource::class));
+        self::assertEquals([new Reference('app.vault_signing_keys'), new Reference('clock'), 60], $container->getDefinition(CachedSigningKeySource::class)->getArguments());
+        self::assertSame(300, $this->load([['signing_key_source' => 'app.vault_signing_keys']])->getDefinition(CachedSigningKeySource::class)->getArgument(2), 'The keys of the source are kept five minutes by default.');
+    }
+
     public function testARefusedConfiguration(): void
     {
-        foreach ([[['audience' => ''], 'The audience is a name, or null to accept any'], [['tolerance' => 0], 'Should be greater than or equal to 1'], [['max_body_bytes' => 0], 'Should be greater than or equal to 1'], [['receiver' => ''], 'The receiver is a name of 1 to 64 letters'], [['receiver' => str_repeat('a', 65)], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 'shop partner'], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 12], 'The receiver is a name of 1 to 64 letters'], [['processed_retention' => 'PT9M'], 'A retention of PT9M, 540 seconds, is shorter than twice the timestamp tolerance, 600 seconds'], [['processed_retention' => 'PT4M', 'tolerance' => 121], 'shorter than twice the timestamp tolerance, 242 seconds'], [['processed_retention' => '7 days'], 'A retention is an ISO 8601 duration'], [['processed_retention' => 7], 'The processed_retention is an ISO 8601 duration, such as "P7D"']] as [$config, $message]) {
+        foreach ([[['signing_key_source' => ''], 'The signing_key_source is the id of a service'], [['signing_key_source' => 12], 'The signing_key_source is the id of a service'], [['signing_key_lifetime' => 0], 'Should be greater than or equal to 1'], [['signing_key_source' => 'app.vault_signing_keys', 'signing_keys' => ['whsk_a']], 'The signing keys come from signing_keys or from signing_key_source, not from both'], [['audience' => ''], 'The audience is a name, or null to accept any'], [['tolerance' => 0], 'Should be greater than or equal to 1'], [['max_body_bytes' => 0], 'Should be greater than or equal to 1'], [['receiver' => ''], 'The receiver is a name of 1 to 64 letters'], [['receiver' => str_repeat('a', 65)], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 'shop partner'], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 12], 'The receiver is a name of 1 to 64 letters'], [['processed_retention' => 'PT9M'], 'A retention of PT9M, 540 seconds, is shorter than twice the timestamp tolerance, 600 seconds'], [['processed_retention' => 'PT4M', 'tolerance' => 121], 'shorter than twice the timestamp tolerance, 242 seconds'], [['processed_retention' => '7 days'], 'A retention is an ISO 8601 duration'], [['processed_retention' => 7], 'The processed_retention is an ISO 8601 duration, such as "P7D"']] as [$config, $message]) {
             try {
                 $this->load([$config]);
                 self::fail($message);
@@ -189,7 +203,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
 
         $signer = $container->getDefinition(StandardWebhooksRequestSigner::class);
         self::assertSame(['webhook.signer', null, 0], $signer->getDecoratedService());
-        self::assertEquals([new Reference(Signer::class), new Reference(SigningKeys::class), new Reference('clock')], $signer->getArguments());
+        self::assertEquals([new Reference(Signer::class), new Reference(SigningKeySource::class), new Reference('clock')], $signer->getArguments());
 
         $transport = $container->getDefinition(GuardedWebhookTransport::class);
         self::assertSame(['webhook.transport', null, 0], $transport->getDecoratedService());

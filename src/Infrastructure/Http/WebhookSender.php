@@ -8,7 +8,7 @@ use LogicException;
 use Phil\StandardWebhooks\Signer;
 use Phil\StandardWebhooks\WebhookId;
 use Phil\StandardWebhooks\WebhookTimestamp;
-use Phil\StandardWebhooksBundle\Application\SigningKeys;
+use Phil\StandardWebhooksBundle\Application\SigningKeySource;
 use Phil\Url\Exception\InvalidUrl;
 use Phil\Url\Url;
 use Psr\Clock\ClockInterface;
@@ -17,8 +17,8 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * One attempt of a delivery: the body signed with the configured keys at the current time, sent as a JSON `POST`
- * that follows no redirect. A new delivery gets a new id; **a retry passes the id of the first attempt**, so that
+ * One attempt of a delivery: the body signed with the keys of the signing key source at the current time, sent as a
+ * JSON `POST` that follows no redirect. A new delivery gets a new id; **a retry passes the id of the first attempt**, so that
  * the receiver's deduplication absorbs it. The retry schedule is the application's.
  *
  * A receiver's URL is usually given by a third party, so the sender guards against server-side request forgery:
@@ -37,7 +37,7 @@ final readonly class WebhookSender
     public function __construct(
         ?HttpClientInterface $client,
         private Signer $signer,
-        private SigningKeys $keys,
+        private SigningKeySource $keys,
         private ClockInterface $clock,
         private float $timeout = 10.0,
         bool $allowPrivateNetworks = false,
@@ -67,7 +67,7 @@ final readonly class WebhookSender
             throw DeliveryFailed::refused($id, $this->allowPlainHttp ? "the receiver's URL is not an http or https URL to a host name" : "the receiver's URL is not an https URL to a host name");
         }
 
-        [$key, $others] = $this->keys->split();
+        [$key, $others] = $this->keys->signingKeys()->split();
         $signed = $this->signer->sign($id, WebhookTimestamp::fromDateTime($this->clock->now()), $body, $key, ...$others);
 
         try {

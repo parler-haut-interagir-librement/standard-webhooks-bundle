@@ -156,7 +156,7 @@ final class GuardedWebhookTransportTest extends TestCase
             new GuardedWebhookTransport($this->transport($client))->send(new Subscriber('https://hooks.example/catch/s3cr3t-path?token=s3cr3t-query', self::SECRET), $this->event());
             self::fail('An unanswered delivery succeeded.');
         } catch (DeliveryFailed $deliveryFailed) {
-            self::assertSame(['The webhook msg_1 was not answered: Timeout was reached for "https://hooks.example".', null, true, null, TransportException::class], [$deliveryFailed->getMessage(), $deliveryFailed->status, $deliveryFailed->retryable, $deliveryFailed->getPrevious(), $deliveryFailed->cause]);
+            self::assertSame(['The webhook msg_1 was not answered: Timeout was reached for "https://hooks.example/…".', null, true, null, TransportException::class], [$deliveryFailed->getMessage(), $deliveryFailed->status, $deliveryFailed->retryable, $deliveryFailed->getPrevious(), $deliveryFailed->cause]);
         }
     }
 

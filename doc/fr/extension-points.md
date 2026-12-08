@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=f15153c37cf20fcdbaa84e47d2b53cf0105eaa818eebf953bb1c57e1882eed60 -->
+<!-- phil-dev source-sha256=82a6737c33ded7feab1ec8262c869842c0f0c69ef4ac821271f909ca34934fec -->
 # Points d'extension
 
 Ce qu'une application implémente, remplace, configure ou utilise. Les ports et leurs invariants sont ceux de
@@ -12,6 +12,7 @@ Chacun est un alias que l'application fait pointer vers un service à elle — v
 | Port | Fourni | Ce que fait celui de l'application |
 |---|---|---|
 | `Phil\StandardWebhooks\VerificationKeyProvider` | `FixedKeys`, les `verification_keys` configurées | Des clés qu'un expéditeur publie et renouvelle sans déploiement : le récepteur les recharge une fois avant de refuser une livraison ; `keys()` ne va jamais rien chercher |
+| `Phil\StandardWebhooksBundle\Application\SigningKeySource`, nommée par `signing_key_source` | `SigningKeys`, les `signing_keys` configurées | Lit les clés de signature dans un magasin distant — un gestionnaire de secrets, un KMS, un coffre — ; interrogée au plus une fois par `signing_key_lifetime` |
 | `Phil\StandardWebhooks\ProcessedWebhookRepository` | `DbalProcessedWebhooks`, sur `connection` | Garde les identifiants traités ailleurs ; `claim()` reste atomique dans la transaction de traitement, pour qu'une livraison soit traitée une seule fois |
 
 ## Configuration
@@ -19,6 +20,7 @@ Chacun est un alias que l'application fait pointer vers un service à elle — v
 | Option | Ce qu'elle étend |
 |---|---|
 | `signing_keys` | Les clés avec lesquelles l'application signe, la première étant la clé courante ; les autres signent à côté pendant une rotation |
+| `signing_key_source`, `signing_key_lifetime` | Le service qui lit les clés de signature dans un magasin distant, et combien de temps ses clés sont gardées en mémoire |
 | `verification_keys` | Les clés avec lesquelles les livraisons sont vérifiées |
 | `tolerance`, `audience` | L'écart permis entre un horodatage et l'horloge, et le nom du récepteur |
 | `connection` | Là où les identifiants traités sont gardés ; `null` pour un stockage propre à l'application |

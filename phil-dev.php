@@ -38,11 +38,6 @@ return [
     ],
     'infection' => [
         'mutators' => [
-            // preg_replace answers null only when PCRE gives up (backtrack or JIT stack limit); the patterns are possessive
-            // and linear on a text cut to 2048 bytes, so none reaches that: the cast only satisfies the type of substr.
-            'CastString' => [
-                'ignoreSourceCodeByRegex' => ['\\$error = \\(string\\) preg_replace\\(.*'],
-            ],
             // The webhook_transport option is a boolean: `true !== $enabled && !interface_exists(...)` and `true === $enabled
             // && !interface_exists(...)` differ only where symfony/webhook is absent, which the suite, that requires it,
             // never reaches; the other mutants of the line are killed.

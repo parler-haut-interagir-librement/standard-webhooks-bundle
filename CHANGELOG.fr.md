@@ -1,0 +1,179 @@
+<!-- phil-dev source-sha256=434f874516939e7ade1051c8ce229a91fe6037b867fd04c825fe9580aa34b6d1 -->
+# Journal des modifications
+
+[English](CHANGELOG.md)
+
+Tous les changements notables de `phil/standard-webhooks-bundle` sont consignés dans ce fichier.
+
+Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## Non publié
+
+La prochaine version est la 0.4.2-alpha.
+
+### Ajouté
+
+- `signing_key_source` : l'identifiant d'un service propre à l'application, un `SigningKeySource`, qui lit les clés
+  de signature dans un magasin distant — un gestionnaire de secrets, un KMS, un coffre — à la place de
+  `signing_keys` ; les deux à la fois sont refusés à la construction. `WebhookSender` et le signataire de
+  `webhook.transport` signent avec ce qu'il rend. `CachedSigningKeySource` le lui demande au plus une fois par
+  `signing_key_lifetime` secondes, 300 par défaut, garde ses clés en mémoire seulement, jamais dans un cache partagé,
+  et ne retient pas un échec.
+- `SigningKeySource`, le port ; `SigningKeys` l'implémente, comme sa propre source, et reste sa valeur par défaut.
+
+### Modifié
+
+- `WebhookSender` et `StandardWebhooksRequestSigner` reçoivent un `SigningKeySource` à la place de `SigningKeys`, qui
+  en est un ; le message d'une clé de signature manquante nomme aussi `signing_key_source`.
+
+- Exige `phil/url` 0.1.6-alpha, publiée en même temps que cette version ; les versions antérieures ne sont plus
+  acceptées.
+
+### Sécurité
+
+- Le message d'un `DeliveryFailed` pour une livraison sans réponse montre chaque URL de l'erreur de transport avec
+  `Phil\Url\ShownAddress::in()`, comme le font les autres paquets PHIL : `/…` remplace désormais le chemin, la
+  requête, le fragment ou les informations d'utilisateur qui suivaient l'origine, `https://hooks.example.com/…`, et le
+  message est coupé à 500 octets entre deux caractères, jamais au milieu de l'un d'eux.
+
+## 0.4.1-alpha - 2026-12-02
+
+### Ajouté
+
+- `processed_retention`, `P7D` par défaut : combien de temps un identifiant traité est gardé, une durée ISO 8601 d'au
+  moins deux fois la `tolerance`, puisqu'une première tentative peut être traitée jusqu'à une tolérance avant son
+  horodatage et un rejeu accepté jusqu'à une tolérance après ; une durée plus courte, ou une valeur qui n'est pas une
+  durée, est refusée à la construction. `ProcessedRetention` la contient.
+- Avec `symfony/scheduler`, l'horaire `phil_standard_webhooks`, `ProcessedWebhooksSchedule` : une fois par jour,
+  `PurgeProcessedWebhooks`, qui ne porte rien, et `PurgeProcessedWebhooksHandler`, qui oublie les identifiants traités
+  il y a plus longtemps que `processed_retention`. L'horaire garde son état et n'envoie que la dernière exécution
+  manquée après un arrêt, les valeurs par défaut ajoutées en tête de `scheduler.schedules` pour que celles de
+  l'application l'emportent. Sans connexion, rien n'est planifié.
+
+## 0.4.0-alpha - 2026-12-01
+
+### Sécurité
+
+- `webhook_transport: true` fixe le `signature_format` du composant Webhook à `standard`, ajouté en tête pour que le
+  réglage propre à l'application l'emporte. Au format `legacy` par défaut du composant, le nom de l'événement voyageait
+  dans un en-tête `Webhook-Event` que la signature ne couvre pas et le corps n'avait pas de `type`, si bien que les
+  récepteurs de ce bundle ne pouvaient lire l'enveloppe d'une livraison envoyée par `webhook.transport`. La
+  documentation décrit la réception depuis un expéditeur Symfony 8.2, dont la charge utile est à la racine du corps, et
+  le fait de réserver `transitional`, qui accepte la signature ancienne sans horodatage, à une migration.
+
+### Modifié
+
+- `webhook_transport: true` sans `allow_private_networks` active la garde propre au composant Webhook,
+  `webhook.no_private_network.enabled: true`, ajoutée en tête pour que le `no_private_network` propre à l'application
+  l'emporte : son `allow_list` laisse le transport atteindre des adresses privées données, et `enabled: false` retire
+  la garde. `GuardWebhookClientPass` et son service `phil_standard_webhooks.webhook_http_client` sont retirés ; le
+  `webhook.http_client` du composant contient le `NoPrivateNetworkHttpClient`. `WebhookSender` garde sa propre garde.
+
+## 0.3.0-alpha - 2026-11-29
+
+### Ajouté
+
+- `webhook_transport`, `false` par défaut : avec `symfony/webhook`, le `webhook.transport` du composant Webhook signe
+  selon Standard Webhooks avec `signing_keys`, pour que les livraisons passent par `SendWebhookMessage` et Messenger, et
+  que `WebhookAssertionsTrait` les voie dans les tests. `StandardWebhooksRequestSigner` décore `webhook.signer`, avec
+  l'identifiant de l'événement comme `webhook-id` ; un abonné reçoit
+  `StandardWebhooksRequestSigner::SUBSCRIBER_SECRET`, jamais une clé, et tout autre secret est refusé sans être répété.
+  `GuardedWebhookTransport` décore `webhook.transport` et refuse les URL que refuse `WebhookSender`, sous les mêmes
+  `allow_plain_http` et `allow_localhost`, avec le même `DeliveryFailed` ; `GuardWebhookClientPass` enveloppe son client
+  HTTP dans `NoPrivateNetworkHttpClient` à moins de `allow_private_networks`. Sans `symfony/webhook`,
+  `webhook_transport: true` est refusé à la construction.
+
+### Sécurité
+
+- `DeliveryFailed` pour une livraison sans réponse garde chaque URL de l'erreur de transport sous la forme de son
+  origine seule (schéma, hôte et port), sur une ligne d'au plus 500 caractères, et ne contient plus l'erreur de
+  transport comme exception précédente : le nouveau `DeliveryFailed::$cause` nomme sa classe. Le secret d'un récepteur
+  dans le chemin ou la requête de son URL, que le client HTTP écrit dans ses erreurs, n'atteint plus un journal ni un
+  message Messenger en échec.
+
+### Modifié
+
+- Les dépendances de développement demandent la dernière version mineure de chaque dépendance (`doctrine/orm` 3.8,
+  `doctrine/dbal` 4.6, `doctrine/doctrine-bundle` 3.4, `symfony/http-client-contracts` 3.8).
+
+## 0.2.0-alpha - 2026-11-20
+
+Les identifiants traités ont pour clé le récepteur et l'identifiant, un changement de la table à
+migrer, et un corps de plus de 1 Mio reçoit `413` avant d'être lu en entier. Voir
+[Mise à niveau depuis la 0.1](doc/fr/storage.md#mise-à-niveau-depuis-la-01).
+
+### Ajouté
+
+- `receiver`, `default` par défaut : le nom du récepteur configuré, qui sépare ses identifiants traités de ceux des
+  autres récepteurs, un par expéditeur, qui partagent la table ; de 1 à 64 lettres, chiffres, `_`, `.` ou `-`.
+- `DbalProcessedWebhooks::forReceiver()` et `$receiver`, son deuxième argument : les identifiants d'un autre récepteur,
+  sur la même connexion ; un nom qui n'en est pas un est refusé avec une `InvalidArgumentException`.
+- `max_body_bytes`, 1 Mio par défaut, et `VerifiedWebhookResolver::MAX_BODY_BYTES`, son troisième argument : le plus
+  grand corps lu avant qu'une livraison soit vérifiée.
+- `ProcessedWebhookTable::RECEIVER_MAX_LENGTH`, `RECEIVER_PATTERN` et `DEFAULT_RECEIVER`.
+
+### Modifié
+
+- La table `phil_standard_webhooks_processed` a une colonne `receiver`, `VARCHAR(64)`, `'default'` par défaut, en
+  `ascii_bin` sur MySQL et MariaDB, et sa clé primaire est `(receiver, id)`. La migration ajoute la colonne, que les
+  lignes déjà présentes prennent comme `default`, et remplace la clé primaire ; une application qui configure un autre
+  `receiver` y déplace ces lignes. `doctrine:migrations:diff` l'écrit à partir de l'écouteur de schéma ; le SQL pour
+  PostgreSQL, MySQL et MariaDB se trouve dans [Mise à niveau depuis la 0.1](doc/fr/storage.md#mise-à-niveau-depuis-la-01).
+- `claim()` insère le récepteur à côté de l'identifiant : `ON CONFLICT (receiver, id) DO NOTHING` sur PostgreSQL.
+  `purge()` oublie les identifiants de chaque récepteur.
+
+### Sécurité
+
+- Les identifiants traités partageaient une seule clé pour tous les expéditeurs : un expéditeur qui devinait
+  l'identifiant de l'événement d'un autre expéditeur, et l'envoyait en premier, faisait accuser réception de
+  l'événement véritable sans qu'il soit jamais traité. Chaque récepteur réclame ses identifiants à part.
+- Le corps d'une livraison était lu en entier et haché avant toute vérification, quelle que soit sa taille : un
+  `Content-Length` au-delà de `max_body_bytes` reçoit `413` avant qu'un octet soit lu, et un corps est lu jusqu'à un
+  octet au-delà de la limite, puis reçoit `413`.
+
+## 0.1.1-alpha - 2026-11-11
+
+### Sécurité
+
+- `WebhookSender` lit l'URL du récepteur par `phil/url`, comme un navigateur la lit, et non plus par `parse_url()`, qui
+  ne lisait que son schéma, et l'envoie sous sa forme canonique. Une URL avec un nom d'utilisateur ou un mot de passe,
+  ou dont l'hôte est une adresse IP — en notation pointée, un seul nombre comme `2130706433`, IPv6 — ou un nom simple
+  comme `metadata`, ou avec le port 0, est refusée avant toute requête, quelle que soit la configuration, comme un
+  `DeliveryFailed` qui ne peut être réessayé.
+
+### Ajouté
+
+- L'option `allow_localhost`, `false` par défaut, et le `$allowLocalhost` de `WebhookSender` : `true`, en développement
+  et en tests, permet à un récepteur d'être sur `localhost` ou sous `.localhost` ; il faut aussi
+  `allow_private_networks`, puisque ces noms se résolvent en l'adresse de boucle locale. Une adresse IP reste refusée.
+
+### Modifié
+
+- `allow_private_networks: true` laisse l'expéditeur atteindre un nom d'hôte qui se résout en une adresse privée ; une
+  adresse IP écrite dans l'URL est refusée tout de même. Le refus se lit `the receiver's URL is not an https URL to a
+  host name`, ou `… an http or https URL to a host name` avec `allow_plain_http`.
+- Le paquet exige `phil/url` 0.1.3.
+
+## 0.1.0-alpha - 2026-11-11
+
+### Ajouté
+
+- `SigningKeys`, dont `fromStrings()` garde les clés hors d'une trace de pile.
+- `VerifiedWebhookResolver`, qui reçoit une `ClockInterface` et le récepteur sous forme de fermeture, construit
+  seulement pour un argument `VerifiedWebhook` : une clé de vérification illisible fait échouer le point d'accès du
+  webhook avec une erreur de serveur, et aucune clé n'est analysée par une requête sans webhook.
+- `WebhookSender`, qui reçoit une `ClockInterface` et n'envoie qu'à des URL `https`, par
+  `NoPrivateNetworkHttpClient`, qui refuse les adresses de boucle locale, privées, lien-local et réservées ;
+  `allow_plain_http` et `allow_private_networks` lèvent l'une ou l'autre garde. `DeliveryFailed` dit s'il peut être
+  réessayé (`retryable`), avec `refused()`.
+- `DbalProcessedWebhooks`, `ProcessedWebhookTable` et `ProcessedWebhookSchemaListener` ; sur MySQL et MariaDB, la
+  colonne de l'identifiant est en `ascii` avec la collation binaire `ascii_bin`, pour que deux identifiants qui
+  diffèrent par la casse soient deux identifiants.
+- `PhilStandardWebhooksBundle`, alias d'extension `phil_standard_webhooks`, clés `signing_keys`,
+  `verification_keys`, `tolerance`, `audience`, `connection`, `allow_plain_http` et `allow_private_networks` ; il
+  câble le service `clock` du conteneur, sans se replier sur l'heure du système. Le protocole lui-même — en-têtes,
+  clés, signatures, vérification, réception et les ports — est `phil/standard-webhooks`, sous
+  `Phil\StandardWebhooks`, que le bundle exige.
+- `GenerateKeyCommand`.
+- La documentation dans `doc/`, un fichier par sujet, indexée par le README.
+- `CONTRIBUTING.md`, `SECURITY.md` et `CODE_OF_CONDUCT.md`.

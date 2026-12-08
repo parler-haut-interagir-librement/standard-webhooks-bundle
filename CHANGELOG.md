@@ -1,8 +1,35 @@
 # Changelog
 
+[Français](CHANGELOG.fr.md)
+
 All notable changes to `phil/standard-webhooks-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
+
+## 0.4.2-alpha - 2026-12-08
+
+### Added
+
+- `signing_key_source`: the id of a service of the application's own, a `SigningKeySource`, that reads the signing
+  keys from a remote store — a secrets manager, a KMS, a vault — in place of `signing_keys`; both at once are refused
+  at build time. `WebhookSender` and the signer of `webhook.transport` sign with what it returns.
+  `CachedSigningKeySource` asks it at most once per `signing_key_lifetime` seconds, 300 by default, keeps its keys in
+  memory only, never in a shared cache, and does not remember a failure.
+- `SigningKeySource`, the port; `SigningKeys` implements it, as its own source, and is still its default.
+
+### Changed
+
+- `WebhookSender` and `StandardWebhooksRequestSigner` take a `SigningKeySource` in place of `SigningKeys`, which is
+  one; the message of a missing signing key names `signing_key_source` too.
+
+- Requires `phil/url` 0.1.6-alpha, released beside this version; earlier versions are no longer accepted.
+
+### Security
+
+- The message of a `DeliveryFailed` for a delivery that was not answered shows each URL of the transport error with
+  `Phil\Url\ShownAddress::in()`, as the other PHIL packages do: `/…` now stands for the path, query, fragment or user
+  information that followed the origin, `https://hooks.example.com/…`, and the message is cut to 500 bytes between two
+  characters, never inside one.
 
 ## 0.4.1-alpha - 2026-12-02
 

@@ -28,10 +28,10 @@ same delivery fails the same way; a `5xx` or no answer is worth retrying, with t
 schedule — a Messenger retry strategy, an outbox and a scheduler —, within the receiver's deduplication window.
 
 A receiver's URL often holds the receiver's own secret, in its path or its query, and the HTTP client writes the URL
-into its transport errors. The message of a `DeliveryFailed` therefore keeps each URL as its origin alone —
-`https://hooks.example.com`, with the port when there is one —, on one line of at most 500 characters, and the
-transport error is not its previous exception: `DeliveryFailed::$cause` names its class. A log or a failed Messenger
-message keeps the failure without the receiver's secret.
+into its transport errors. The message of a `DeliveryFailed` therefore shows each URL as `Phil\Url\ShownAddress` does,
+by its origin alone — `https://hooks.example.com/…`, with the port when there is one, `/…` standing for what followed
+—, on one line of at most 500 bytes, and the transport error is not its previous exception: `DeliveryFailed::$cause`
+names its class. A log or a failed Messenger message keeps the failure without the receiver's secret.
 
 ## Receiver URLs given by others
 
@@ -57,13 +57,15 @@ Validate a URL when it is registered, too, and never relay a `DeliveryFailed` me
 the URL: it names the status or the transport error, which is what an internal scan would read.
 
 Without the `http_client` service (`framework.http_client`), `send()` throws a `LogicException`; without a signing
-key, too.
+key, too. The signing keys may come from a remote store rather than `signing_keys`: see
+[Configuration](configuration.md#signing-keys-from-a-remote-store).
 
 ## Through the Webhook component
 
 Symfony's Webhook component sends a `RemoteEvent` to a `Subscriber` through its `webhook.transport` service, directly
 or queued as a `SendWebhookMessage` for Messenger. With `webhook_transport: true` and `symfony/webhook` installed, the
-bundle signs those deliveries too, per Standard Webhooks, with the same `signing_keys`:
+bundle signs those deliveries too, per Standard Webhooks, with the same `signing_keys`, or the same
+`signing_key_source`:
 
 ```yaml
 phil_standard_webhooks:

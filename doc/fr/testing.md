@@ -1,10 +1,11 @@
-<!-- phil-dev source-sha256=99ffb18b53f4528b56d187cb495f343e6f3c7fe65d7dbb3a5cf11db9cf2cefa8 -->
+<!-- phil-dev source-sha256=788140619a2caabb2c43e455c16ddb68145bd827d282c34b8e2809a449641def -->
 # Tests
 
 | Domaine | Ce qui est couvert |
 |---|---|
 | `PhilStandardWebhooksBundle` | Chaque service, argument, alias et étiquette ; les valeurs par défaut ; aucune connexion Doctrine sans DoctrineBundle ; les configurations refusées |
-| `SigningKeys` | La clé courante et les autres, aucune configurée, aucune clé dans une trace de pile |
+| `SigningKeys` | La clé courante et les autres, aucune configurée, aucune clé dans une trace de pile, leur propre source |
+| `CachedSigningKeySource` | La source interrogée une fois par durée de vie, cinq minutes par défaut, un échec non retenu, une durée de vie d'au moins une seconde |
 | `VerifiedWebhookResolver` | L'argument vérifié, les autres arguments laissés tranquilles, `400` et `401` avec la raison |
 | `WebhookSender`, `DeliveryFailed` | Les en-têtes, les signatures par chaque clé, l'identifiant d'une nouvelle tentative, les bornes de `2xx`, aucune réponse, aucun client |
 | `DbalProcessedWebhooks`, `ProcessedWebhookTable`, l'écouteur de schéma | Une revendication unique en UTC, les purges, l'insertion propre à chaque plateforme, la table sur sa propre connexion, la collation binaire sur MySQL et MariaDB |
@@ -17,9 +18,11 @@
 Une suite fonctionnelle démarre un noyau avec FrameworkBundle, DoctrineBundle sur SQLite et le bundle, un point de
 terminaison dont le contrôleur prend un `VerifiedWebhook`, et un client HTTP qui remet chaque requête au même noyau.
 `WebhookEndpointTest` envoie avec `WebhookSender` et reçoit — les deux schémas, une clé trouvée au rechargement, une
-nouvelle tentative traitée une fois, chaque refus — ; `WebhookTransportTest` envoie par le `webhook.transport` du composant Webhook et vérifie les
-livraisons avec le `WebhookAssertionsTrait` de FrameworkBundle ; `ConfigurationTest` démarre et refuse. Quand le paquet est
-installé seul, là où FrameworkBundle est un prérequis de développement, la suite est sautée.
+nouvelle tentative traitée une fois, chaque refus — ; `WebhookTransportTest` envoie par le `webhook.transport` du
+composant Webhook et vérifie les livraisons avec le `WebhookAssertionsTrait` de FrameworkBundle ;
+`RemoteSigningKeysTest` signe avec les clés d'un magasin distant, interrogé une fois ; `ConfigurationTest` démarre
+et refuse. Quand le paquet est installé seul, là où FrameworkBundle est un prérequis de développement, la suite est
+sautée.
 
 ```sh
 vendor/bin/phpunit packages/standard-webhooks-bundle/tests

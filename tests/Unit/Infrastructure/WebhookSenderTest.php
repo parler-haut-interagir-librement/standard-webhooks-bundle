@@ -138,7 +138,7 @@ final class WebhookSenderTest extends TestCase
             new WebhookSender($client, new Signer(), new SigningKeys(HmacSecret::generate()), new NativeClock(), allowPrivateNetworks: true)->send('https://hooks.example/catch/123/s3cr3t-path?token=s3cr3t-query', self::BODY, WebhookId::fromString('msg_1'));
             self::fail('An unanswered delivery succeeded.');
         } catch (DeliveryFailed $deliveryFailed) {
-            self::assertSame('The webhook msg_1 was not answered: Timeout was reached for "https://hooks.example". Retry https://hooks.example:8443 later', $deliveryFailed->getMessage());
+            self::assertSame('The webhook msg_1 was not answered: Timeout was reached for "https://hooks.example/…". Retry https://hooks.example:8443/… later', $deliveryFailed->getMessage());
             self::assertNull($deliveryFailed->getPrevious());
             self::assertSame(TransportException::class, $deliveryFailed->cause);
         }
@@ -178,6 +178,19 @@ final class WebhookSenderTest extends TestCase
             self::fail('An unanswered delivery succeeded.');
         } catch (DeliveryFailed $deliveryFailed) {
             self::assertSame('The webhook msg_1 was not answered: b'.str_repeat('a', 499), $deliveryFailed->getMessage());
+        }
+    }
+
+    public function testABoundedTransportErrorIsCutBetweenTwoCharacters(): void
+    {
+        // `/…` would take bytes 499 to 501: its three bytes are left out together.
+        $client = new MockHttpClient(static fn (): MockResponse => throw new TransportException(str_repeat('e', 476).' https://hooks.example/s3cr3t'));
+
+        try {
+            new WebhookSender($client, new Signer(), new SigningKeys(HmacSecret::generate()), new NativeClock(), allowPrivateNetworks: true)->send('https://hooks.example/hook', self::BODY, WebhookId::fromString('msg_1'));
+            self::fail('An unanswered delivery succeeded.');
+        } catch (DeliveryFailed $deliveryFailed) {
+            self::assertSame('The webhook msg_1 was not answered: '.str_repeat('e', 476).' https://hooks.example/', $deliveryFailed->getMessage());
         }
     }
 

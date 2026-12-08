@@ -1,16 +1,17 @@
-<!-- phil-dev source-sha256=80063469b5a883204fbbcfa6e9e8bf3834ed5cdcfdcb95d27d5ffe234d7a0588 -->
+<!-- phil-dev source-sha256=8e0ff216e9b9c0ae7564bc806934068914d151035c0e95658af74d1f35b01809 -->
 # Référence
 
 | Type | Genre | Rôle |
 |---|---|---|
 | `PhilStandardWebhooksBundle` | `final class`, `AbstractBundle` | Alias `phil_standard_webhooks` ; la configuration et les services |
-| `Application\SigningKeys` | `final readonly class` | Les clés de signature configurées : la courante, et les autres d'une rotation |
+| `Application\SigningKeys` | `final readonly class`, `SigningKeySource` | Les clés de signature configurées : la courante, et les autres d'une rotation ; leur propre source |
+| `Application\SigningKeySource` | interface | D'où viennent les clés de signature : `signingKeys()`, demandée avant chaque signature |
 | `Application\Library` | `final class` | Les types de la bibliothèque qu'enregistre le bundle, par nom |
 | `Application\ProcessedRetention` | `final readonly class` | `processed_retention` : une durée ISO 8601 d'au moins deux fois la tolérance ; `before()`, le moment avant lequel les identifiants sont oubliés |
 | `Application\PurgeProcessedWebhooks` | message Messenger | La purge quotidienne ; il ne transporte rien |
 | `Infrastructure\Http\VerifiedWebhookResolver` | résolveur d'arguments de contrôleur | Un argument `VerifiedWebhook`, vérifié ; `413`, `400` ou `401` ; le corps borné avant d'être lu en entier ; le récepteur construit seulement pour un tel argument |
 | `Infrastructure\Http\WebhookSender` | service | Une tentative signée par le client HTTP de Symfony, vers des URL `https` hors des réseaux privés, sauf permission |
-| `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` de `symfony/webhook` | À la place de `webhook.signer` : le corps sérialisé, signé avec les clés configurées et l'identifiant de l'événement ; `SUBSCRIBER_SECRET`, le seul secret donné à un abonné |
+| `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` de `symfony/webhook` | À la place de `webhook.signer` : le corps sérialisé, signé avec les clés de la `SigningKeySource` et l'identifiant de l'événement ; `SUBSCRIBER_SECRET`, le seul secret donné à un abonné |
 | `Infrastructure\Webhook\GuardedWebhookTransport` | `TransportInterface` de `symfony/webhook` | Autour de `webhook.transport` : les URL que `WebhookSender` refuse, refusées ; les échecs en `DeliveryFailed` |
 | `Infrastructure\Http\DeliveryFailed` | exception, une `WebhookException` | Une livraison non confirmée ou refusée : son identifiant, l'état s'il y en a un, si elle est `retryable`, et la `cause`, la classe d'une erreur de transport |
 | `Infrastructure\Doctrine\DbalProcessedWebhooks` | `ProcessedWebhookRepository` | Les identifiants traités d'un récepteur dans leur table ; `forReceiver()`, `purge()` |
@@ -18,6 +19,7 @@
 | `Infrastructure\Doctrine\ProcessedWebhookSchemaListener` | écouteur Doctrine | La table dans le schéma de l'ORM |
 | `Infrastructure\Messenger\PurgeProcessedWebhooksHandler` | handler Messenger | Oublie les identifiants traités depuis plus longtemps que la rétention |
 | `Infrastructure\Scheduler\ProcessedWebhooksSchedule` | `ScheduleProviderInterface` de `symfony/scheduler` | La planification `phil_standard_webhooks` : `PurgeProcessedWebhooks` une fois par jour |
+| `Infrastructure\Keys\CachedSigningKeySource` | `SigningKeySource` | Autour de la `signing_key_source` de l'application : ses clés gardées en mémoire `signing_key_lifetime` secondes ; un échec non retenu |
 | `Infrastructure\Console\GenerateKeyCommand` | commande console | `phil:standard-webhooks:generate-key` |
 
 Les types du protocole — `WebhookReceiver`, `VerifiedWebhook`, les clés, les exceptions — sont ceux de

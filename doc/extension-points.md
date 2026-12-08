@@ -11,6 +11,7 @@ Each is an alias that the application points at a service of its own — see
 | Port | Shipped | What the application's own does |
 |---|---|---|
 | `Phil\StandardWebhooks\VerificationKeyProvider` | `FixedKeys`, the configured `verification_keys` | Keys a sender publishes and rotates without a deployment: the receiver reloads them once before refusing a delivery; `keys()` never fetches |
+| `Phil\StandardWebhooksBundle\Application\SigningKeySource`, named by `signing_key_source` | `SigningKeys`, the configured `signing_keys` | Reads the signing keys from a remote store — a secrets manager, a KMS, a vault —; asked at most once per `signing_key_lifetime` |
 | `Phil\StandardWebhooks\ProcessedWebhookRepository` | `DbalProcessedWebhooks`, on `connection` | Keeps the processed ids elsewhere; `claim()` stays atomic within the processing transaction, so a delivery is processed once |
 
 ## Configuration
@@ -18,6 +19,7 @@ Each is an alias that the application points at a service of its own — see
 | Option | What it extends |
 |---|---|
 | `signing_keys` | The keys the application signs with, the first the current one; the others sign beside it during a rotation |
+| `signing_key_source`, `signing_key_lifetime` | The service that reads the signing keys from a remote store, and how long its keys are kept in memory |
 | `verification_keys` | The keys deliveries are verified with |
 | `tolerance`, `audience` | How far a timestamp may be from the clock, and the receiver's name |
 | `connection` | Where processed ids are kept; `null` for a store of the application's own |
