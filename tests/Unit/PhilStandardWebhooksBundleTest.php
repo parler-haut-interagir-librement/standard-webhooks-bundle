@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phil\StandardWebhooksBundle\Tests\Unit;
 
 use Doctrine\Bundle\DoctrineBundle\DependencyInjection\DoctrineExtension;
+use Phil\RateLimitBundle\Application\AbuseReporter;
 use Phil\StandardWebhooks\FixedKeys;
 use Phil\StandardWebhooks\ProcessedWebhookRepository;
 use Phil\StandardWebhooks\Signer;
@@ -56,7 +57,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertTrue($container->getDefinition(WebhookReceiver::class)->isPublic());
 
         $clock = new Reference('clock');
-        self::assertEquals([new ServiceClosureArgument(new Reference(WebhookReceiver::class)), $clock, 4096], $container->getDefinition(VerifiedWebhookResolver::class)->getArguments());
+        self::assertEquals([new ServiceClosureArgument(new Reference(WebhookReceiver::class)), $clock, 4096, new Reference(AbuseReporter::class, ContainerInterface::NULL_ON_INVALID_REFERENCE)], $container->getDefinition(VerifiedWebhookResolver::class)->getArguments());
         self::assertSame([['name' => 'phil_standard_webhooks', 'before' => ['argument_resolver.request_attribute', 'doctrine.orm.entity_value_resolver']]], $container->getDefinition(VerifiedWebhookResolver::class)->getTag('controller.argument_value_resolver'));
         self::assertEquals([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Signer::class), new Reference(SigningKeySource::class), $clock, '$allowPrivateNetworks' => true, '$allowPlainHttp' => true, '$allowLocalhost' => true], $container->getDefinition(WebhookSender::class)->getArguments());
         self::assertTrue($container->getDefinition(WebhookSender::class)->isPublic());

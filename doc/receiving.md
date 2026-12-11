@@ -15,6 +15,12 @@ byte is read, and a body that turns out longer is answered `413` once the byte p
 or not, cannot make the endpoint hold or hash more than the limit. Raise `max_body_bytes` only for a sender whose
 events are larger; Standard Webhooks advises small payloads that name what changed.
 
+With phil/rate-limit-bundle installed and its channel of abuse on, each of these refusals is also reported there:
+`standard_webhooks.too_large`, `standard_webhooks.malformed`, and `standard_webhooks.rejected` with its `reason`. The
+channel names the sender by its anonymized network and logs one line per client and route each window, so that an
+endpoint flooded with forged deliveries raises one alert
+([phil/rate-limit-bundle](https://github.com/parler-haut-interagir-librement/rate-limit-bundle/blob/main/doc/abuse.md)).
+
 The controller then claims the id, processes the event and answers `2xx`, in one transaction: a retry of a
 delivery already processed finds its id claimed, and is acknowledged without being processed twice.
 

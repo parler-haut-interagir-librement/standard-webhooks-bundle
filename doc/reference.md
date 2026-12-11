@@ -8,7 +8,7 @@
 | `Application\Library` | `final class` | The library's types the bundle registers, by name |
 | `Application\ProcessedRetention` | `final readonly class` | `processed_retention`: an ISO 8601 duration of at least twice the tolerance; `before()` the moment the older ids are forgotten |
 | `Application\PurgeProcessedWebhooks` | Messenger message | The daily purge; it carries nothing |
-| `Infrastructure\Http\VerifiedWebhookResolver` | controller argument resolver | A `VerifiedWebhook` argument, verified; `413`, `400` or `401`; the body bounded before it is read whole; the receiver built for such an argument only |
+| `Infrastructure\Http\VerifiedWebhookResolver` | controller argument resolver | A `VerifiedWebhook` argument, verified; `413`, `400` or `401`; the body bounded before it is read whole; the receiver built for such an argument only; each refusal reported to the channel of abuse of phil/rate-limit-bundle when that bundle defines its reporter |
 | `Infrastructure\Http\WebhookSender` | service | One signed attempt over Symfony's HTTP client, to `https` URLs outside private networks unless allowed |
 | `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` of `symfony/webhook` | In place of `webhook.signer`: the serialized body signed with the keys of the `SigningKeySource` and the event's id; `SUBSCRIBER_SECRET`, the only secret a subscriber is given |
 | `Infrastructure\Webhook\GuardedWebhookTransport` | `TransportInterface` of `symfony/webhook` | Around `webhook.transport`: the URLs `WebhookSender` refuses, refused; failures as `DeliveryFailed` |

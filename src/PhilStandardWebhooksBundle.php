@@ -6,6 +6,7 @@ namespace Phil\StandardWebhooksBundle;
 
 use InvalidArgumentException;
 use Override;
+use Phil\RateLimitBundle\Application\AbuseReporter;
 use Phil\StandardWebhooksBundle\Application\Library;
 use Phil\StandardWebhooksBundle\Application\ProcessedRetention;
 use Phil\StandardWebhooksBundle\Application\PurgeProcessedWebhooks;
@@ -219,7 +220,8 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
         // Before the resolvers that would give a `VerifiedWebhook` argument another value: the request attribute of
         // the same name, the entity Doctrine would look up.
         $services->set(VerifiedWebhookResolver::class)
-            ->args([new ServiceClosureArgument(new Reference(Library::RECEIVER)), $clock, $config['max_body_bytes']])
+            // The reporter is defined by phil/rate-limit-bundle when it is installed and its channel of abuse is on.
+            ->args([new ServiceClosureArgument(new Reference(Library::RECEIVER)), $clock, $config['max_body_bytes'], new Reference(AbuseReporter::class, ContainerInterface::NULL_ON_INVALID_REFERENCE)])
             ->tag('controller.argument_value_resolver', ['name' => 'phil_standard_webhooks', 'before' => ['argument_resolver.request_attribute', 'doctrine.orm.entity_value_resolver']]);
         $services->set(WebhookSender::class)
             ->args([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Library::SIGNER), new Reference(SigningKeySource::class), $clock])

@@ -7,6 +7,8 @@ namespace Phil\StandardWebhooksBundle\Tests\Unit\Infrastructure;
 use ArrayObject;
 use DateTimeImmutable;
 use InvalidArgumentException;
+use Phil\RateLimitBundle\Application\AbuseReporter;
+use Phil\RateLimitBundle\Application\Event\AbuseDetected;
 use Phil\StandardWebhooks\Exception\InvalidWebhookValue;
 use Phil\StandardWebhooks\Exception\WebhookRejected;
 use Phil\StandardWebhooks\FixedKeys;
@@ -22,6 +24,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadata;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -201,6 +204,45 @@ final class VerifiedWebhookResolverTest extends TestCase
         }
     }
 
+    public function testEachDeliveryRefusedByTheSendersFaultIsReportedToTheChannelOfAbuse(): void
+    {
+        $secret = HmacSecret::generate();
+        $now = new DateTimeImmutable('2026-11-03 12:00');
+        $reported = new ArrayObject();
+        $events = new EventDispatcher();
+        $events->addListener(AbuseDetected::class, static function (AbuseDetected $abuse) use ($reported): void {
+            $reported->append([$abuse->kind, $abuse->route, $abuse->details]);
+        });
+        $resolver = $this->resolver($secret, $now, \strlen(self::BODY), new AbuseReporter(events: $events));
+
+        $stale = $this->request($secret, $now->modify('-6 minutes'));
+        $unsigned = $this->request($secret, $now);
+        $unsigned->headers->remove('webhook-signature');
+
+        $declaredTooLarge = $this->request($secret, $now);
+        $this->contentLength($declaredTooLarge, '99999');
+        $tooLarge = Request::create('/webhooks', 'POST', content: self::BODY.' ');
+        $tooLarge->headers->remove('Content-Length');
+
+        foreach ([$stale, $unsigned, $declaredTooLarge, $tooLarge] as $request) {
+            $request->attributes->set('_route', 'webhooks');
+
+            try {
+                $resolver->resolve($request, $this->argument(VerifiedWebhook::class));
+                self::fail('A refused delivery was resolved.');
+            } catch (HttpException) {
+            }
+        }
+
+        self::assertCount(1, $resolver->resolve($this->request($secret, $now), $this->argument(VerifiedWebhook::class)), 'A verified delivery reports nothing.');
+        self::assertSame([
+            ['standard_webhooks.rejected', 'webhooks', ['reason' => 'timestamp_outside_tolerance']],
+            ['standard_webhooks.malformed', 'webhooks', []],
+            ['standard_webhooks.too_large', 'webhooks', []],
+            ['standard_webhooks.too_large', 'webhooks', []],
+        ], $reported->getArrayCopy());
+    }
+
     public function testTheLimitIsAtLeastOneByte(): void
     {
         $receiver = new WebhookReceiver(new FixedKeys(HmacSecret::generate()), Tolerance::ofSeconds(60));
@@ -221,7 +263,7 @@ final class VerifiedWebhookResolverTest extends TestCase
         }
     }
 
-    private function resolver(HmacSecret $secret, DateTimeImmutable $now, int $maxBodyBytes = VerifiedWebhookResolver::MAX_BODY_BYTES): VerifiedWebhookResolver
+    private function resolver(HmacSecret $secret, DateTimeImmutable $now, int $maxBodyBytes = VerifiedWebhookResolver::MAX_BODY_BYTES, ?AbuseReporter $abuse = null): VerifiedWebhookResolver
     {
         $clock = new readonly class($now) implements ClockInterface {
             public function __construct(
@@ -235,7 +277,7 @@ final class VerifiedWebhookResolverTest extends TestCase
             }
         };
 
-        return new VerifiedWebhookResolver(new WebhookReceiver(new FixedKeys($secret), Tolerance::ofSeconds(300)), $clock, $maxBodyBytes);
+        return new VerifiedWebhookResolver(new WebhookReceiver(new FixedKeys($secret), Tolerance::ofSeconds(300)), $clock, $maxBodyBytes, $abuse);
     }
 
     private function request(HmacSecret $secret, DateTimeImmutable $signedAt): Request

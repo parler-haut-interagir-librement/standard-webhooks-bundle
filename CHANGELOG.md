@@ -6,6 +6,19 @@ All notable changes to `phil/standard-webhooks-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.5.0-alpha - 2026-12-11
+
+### Added
+
+- With phil/rate-limit-bundle, each delivery `VerifiedWebhookResolver` refuses is reported to its common channel of
+  abuse: `standard_webhooks.too_large`, `standard_webhooks.malformed`, and `standard_webhooks.rejected` with its
+  reason; the channel names the sender by its anonymized network. The resolver takes the reporter as its last
+  argument.
+
+### Changed
+
+- Reporting to the common channel of abuse needs `phil/rate-limit-bundle` 0.3, the first version with `AbuseReporter`.
+
 ## 0.4.2-alpha - 2026-12-08
 
 ### Added

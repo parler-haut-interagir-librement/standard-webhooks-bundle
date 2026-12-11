@@ -34,8 +34,10 @@
         "doctrine/dbal": "^4.6",
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/orm": "^3.8",
+        "phil/rate-limit-bundle": "^0.3@dev",
         "phpunit/phpunit": "^13.4",
         "psr/log": "^3.0",
+        "roave/security-advisories": "dev-latest",
         "symfony/clock": "^8.2",
         "symfony/console": "^8.2",
         "symfony/event-dispatcher": "^8.2",
@@ -49,6 +51,7 @@
     },
     "suggest": {
         "doctrine/dbal": "To keep the processed ids in a table",
+        "phil/rate-limit-bundle": "To report each refused delivery to the common channel of abuse, its client as its network",
         "symfony/console": "For phil:standard-webhooks:generate-key",
         "symfony/http-client": "To send webhooks with WebhookSender",
         "symfony/scheduler": "To forget the processed ids after processed_retention, on the daily schedule phil_standard_webhooks",

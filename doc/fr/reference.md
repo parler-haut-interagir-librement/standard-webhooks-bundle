@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=8e0ff216e9b9c0ae7564bc806934068914d151035c0e95658af74d1f35b01809 -->
+<!-- phil-dev source-sha256=76fb12efb8c9f6ec6e66b4c76dbc743e9aad9cc21f0024344c30fe37050bee16 -->
 # Référence
 
 | Type | Genre | Rôle |
@@ -9,7 +9,7 @@
 | `Application\Library` | `final class` | Les types de la bibliothèque qu'enregistre le bundle, par nom |
 | `Application\ProcessedRetention` | `final readonly class` | `processed_retention` : une durée ISO 8601 d'au moins deux fois la tolérance ; `before()`, le moment avant lequel les identifiants sont oubliés |
 | `Application\PurgeProcessedWebhooks` | message Messenger | La purge quotidienne ; il ne transporte rien |
-| `Infrastructure\Http\VerifiedWebhookResolver` | résolveur d'arguments de contrôleur | Un argument `VerifiedWebhook`, vérifié ; `413`, `400` ou `401` ; le corps borné avant d'être lu en entier ; le récepteur construit seulement pour un tel argument |
+| `Infrastructure\Http\VerifiedWebhookResolver` | résolveur d'arguments de contrôleur | Un argument `VerifiedWebhook`, vérifié ; `413`, `400` ou `401` ; le corps borné avant d'être lu en entier ; le récepteur construit seulement pour un tel argument ; chaque refus signalé au canal d'abus de phil/rate-limit-bundle quand ce bundle définit son rapporteur |
 | `Infrastructure\Http\WebhookSender` | service | Une tentative signée par le client HTTP de Symfony, vers des URL `https` hors des réseaux privés, sauf permission |
 | `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` de `symfony/webhook` | À la place de `webhook.signer` : le corps sérialisé, signé avec les clés de la `SigningKeySource` et l'identifiant de l'événement ; `SUBSCRIBER_SECRET`, le seul secret donné à un abonné |
 | `Infrastructure\Webhook\GuardedWebhookTransport` | `TransportInterface` de `symfony/webhook` | Autour de `webhook.transport` : les URL que `WebhookSender` refuse, refusées ; les échecs en `DeliveryFailed` |

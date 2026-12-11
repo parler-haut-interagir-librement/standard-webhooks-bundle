@@ -7,6 +7,7 @@ namespace Phil\StandardWebhooksBundle\Infrastructure\Http;
 use Closure;
 use InvalidArgumentException;
 use Override;
+use Phil\RateLimitBundle\Application\AbuseReporter;
 use Phil\StandardWebhooks\Exception\InvalidWebhookValue;
 use Phil\StandardWebhooks\Exception\WebhookRejected;
 use Phil\StandardWebhooks\VerifiedWebhook;
@@ -32,6 +33,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * The resolver is asked about every argument of every controller, so it takes the receiver as a closure and builds
  * it only for a `VerifiedWebhook` argument: a verification key that cannot be read fails the webhook endpoint, as
  * a server error, and no other page; and no key is parsed by a request that receives no webhook.
+ *
+ * With phil/rate-limit-bundle, each delivery refused by the sender's fault — too large, malformed, or rejected with its
+ * reason — is also reported to its common channel of abuse, which names the client by its network.
  */
 final readonly class VerifiedWebhookResolver implements ValueResolverInterface
 {
@@ -39,6 +43,12 @@ final readonly class VerifiedWebhookResolver implements ValueResolverInterface
 
     /** 1 MiB, the largest body read by default. */
     public const int MAX_BODY_BYTES = 1_048_576;
+
+    public const string ABUSE_TOO_LARGE = 'standard_webhooks.too_large';
+
+    public const string ABUSE_MALFORMED = 'standard_webhooks.malformed';
+
+    public const string ABUSE_REJECTED = 'standard_webhooks.rejected';
 
     /** @var Closure(): WebhookReceiver */
     private Closure $receiver;
@@ -56,6 +66,7 @@ final readonly class VerifiedWebhookResolver implements ValueResolverInterface
         WebhookReceiver|Closure $receiver,
         private ClockInterface $clock,
         int $maxBodyBytes = self::MAX_BODY_BYTES,
+        private ?AbuseReporter $abuse = null,
     ) {
         if ($maxBodyBytes < 1) {
             throw new InvalidArgumentException('The largest body of a webhook is at least 1 byte.');
@@ -88,8 +99,12 @@ final readonly class VerifiedWebhookResolver implements ValueResolverInterface
 
             return [$receiver->receive($headers, $body, $this->clock->now())];
         } catch (InvalidWebhookValue $invalidWebhookValue) {
+            $this->abuse?->report(self::ABUSE_MALFORMED, $request);
+
             throw new BadRequestHttpException($invalidWebhookValue->getMessage(), $invalidWebhookValue);
         } catch (WebhookRejected $webhookRejected) {
+            $this->abuse?->report(self::ABUSE_REJECTED, $request, ['reason' => $webhookRejected->reason->value]);
+
             throw new HttpException(Response::HTTP_UNAUTHORIZED, $webhookRejected->getMessage(), $webhookRejected, [self::REASON_HEADER => $webhookRejected->reason->value]);
         }
     }
@@ -105,7 +120,7 @@ final readonly class VerifiedWebhookResolver implements ValueResolverInterface
         $length = $request->headers->get('Content-Length');
 
         if (null !== $length && 1 === preg_match('/^\d+$/D', $length) && (int) $length > $this->maxBodyBytes) {
-            throw $this->tooLarge();
+            throw $this->tooLarge($request);
         }
 
         $body = stream_get_contents($request->getContent(true), $this->maxBodyBytes + 1);
@@ -115,14 +130,16 @@ final readonly class VerifiedWebhookResolver implements ValueResolverInterface
         }
 
         if (\strlen($body) > $this->maxBodyBytes) {
-            throw $this->tooLarge();
+            throw $this->tooLarge($request);
         }
 
         return $body;
     }
 
-    private function tooLarge(): HttpException
+    private function tooLarge(Request $request): HttpException
     {
+        $this->abuse?->report(self::ABUSE_TOO_LARGE, $request);
+
         return new HttpException(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, \sprintf('The body of a webhook is at most %d bytes.', $this->maxBodyBytes));
     }
 }

@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=df3f13a44fb77acbdb3e1d048fa47a8a34b8719df0072d9a6c8c4edd0d5db0b1 -->
+<!-- phil-dev source-sha256=e3bb771e77b40dd5f9bba65b5e2748020c97944f8a59a9bf42f4a1f167dc6755 -->
 # Réception
 
 Un argument de contrôleur typé `Phil\StandardWebhooks\VerifiedWebhook` est la livraison de la requête, vérifiée par le
@@ -16,6 +16,12 @@ avant qu'un octet soit lu, et un corps qui se révèle plus long reçoit `413` d
 Un expéditeur, signé ou non, ne peut pas faire retenir ni hacher au point de terminaison plus que la limite. Ne relevez
 `max_body_bytes` que pour un expéditeur dont les événements sont plus gros ; Standard Webhooks conseille de petites
 charges utiles qui nomment ce qui a changé.
+
+Avec phil/rate-limit-bundle installé et son canal d'abus actif, chacun de ces refus y est aussi signalé :
+`standard_webhooks.too_large`, `standard_webhooks.malformed`, et `standard_webhooks.rejected` avec sa `reason`. Le canal
+nomme l'expéditeur par son réseau anonymisé et journalise une ligne par client et route à chaque fenêtre, si bien qu'un
+point de terminaison inondé de livraisons forgées lève une seule alerte
+([phil/rate-limit-bundle](https://github.com/parler-haut-interagir-librement/rate-limit-bundle/blob/main/doc/fr/abuse.md)).
 
 Le contrôleur revendique ensuite l'identifiant, traite l'événement et répond `2xx`, dans une même transaction : une
 nouvelle tentative d'une livraison déjà traitée trouve son identifiant revendiqué, et elle est confirmée sans être
