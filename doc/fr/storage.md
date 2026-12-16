@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=7e00135231bb09282d181bd9dc3ffa33640e80e8e7dd96c531730c4f45c01e6a -->
+<!-- phil-dev source-sha256=3c8628b73a19217bbedb6c7ba79b99d2645a5c4a0f322fbc518fd27afbd1a894 -->
 # Stockage des identifiants traités
 
 Avec DoctrineBundle, `Phil\StandardWebhooks\ProcessedWebhookRepository` est `DbalProcessedWebhooks`, sur la connexion
@@ -53,7 +53,9 @@ même jour ne trouve plus rien à oublier.
 première tentative peut être traitée jusqu'à une tolérance avant son horodatage, et un rejeu de celle-ci accepté jusqu'à
 une tolérance après, si bien qu'un identifiant oublié plus tôt laisse ce rejeu être traité de nouveau. Gardez-la aussi
 plus longue que tout le calendrier de nouvelles tentatives des expéditeurs, puisque chaque tentative porte le même
-identifiant. Une durée plus courte est refusée à la construction.
+identifiant. Une durée plus courte est refusée à la construction. La durée se compte en secondes depuis l'époque Unix,
+un mois pour 31 jours et une année pour 365, et la purge oublie les identifiants plus vieux que ce nombre de secondes,
+quels que soient le mois ou les changements de décalage horaire qu'elle traverse.
 
 Sans le Scheduler, ou avec des identifiants gardés ailleurs, appelez `purge()` depuis une tâche de l'application :
 

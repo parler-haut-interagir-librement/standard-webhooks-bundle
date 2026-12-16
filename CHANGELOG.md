@@ -6,6 +6,26 @@ All notable changes to `phil/standard-webhooks-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.6.0-alpha - 2026-12-16
+
+### Changed
+
+- Requires `phil/url` 0.2, the minor version published on 2026-12-15, and no earlier one.
+- Accepts `phil/standard-webhooks` 0.2, the minor version published on 2026-12-16, as well as 0.1.
+
+### Security
+
+- The daily purge no longer forgets a processed id while a replay of its delivery is still accepted.
+  `processed_retention` was checked against twice the tolerance in seconds, a month counted as 31 days, but the purge
+  subtracted it on the calendar: a month from March 1st was 28 days, and a day across a change of offset 23 hours.
+  The purge now forgets the ids older than the same number of seconds.
+- Requires `symfony/http-foundation` and `symfony/http-kernel` 8.2.2: the security releases of Symfony of 2026-12-16 fix
+  the advisories on the earlier versions, which are no longer accepted. The advisories fixed: `symfony/http-foundation`
+  `CVE-2026-149603` (high), `CVE-2026-149628` (high), `CVE-2026-151726` (high), `CVE-2026-149601`, `CVE-2026-149602`,
+  `CVE-2026-149622`, `CVE-2026-151222` and `CVE-2026-150267`; `symfony/http-kernel` `CVE-2026-149617` (high),
+  `CVE-2026-149618`, `CVE-2026-149623`, `CVE-2026-149630`, `CVE-2026-149636`, `CVE-2026-149646`, `CVE-2026-150097` and
+  `CVE-2026-151743`.
+
 ## 0.5.0-alpha - 2026-12-11
 
 ### Added

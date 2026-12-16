@@ -10,7 +10,8 @@ pas sur le dépôt scindé.
 
 ## Principes
 
-Chaque changement suit les [douze principes de PHIL](https://github.com/parler-haut-interagir-librement/phil/blob/main/CONTRIBUTING.md#principles) :
+Chaque changement suit les [douze principes
+de PHIL](https://github.com/parler-haut-interagir-librement/phil/blob/main/CONTRIBUTING.md#principles) :
 sûr par défaut ; ouvert, en entier ; natif à Symfony ; bilingue, toutes les langues ; la vie privée dès la conception ;
 rapide, mesuré, sûr en mode worker ; accessible d'office ; un vrai besoin ; peu à configurer ; utile seul, meilleur
 ensemble ; prévisible et extensible ; une qualité prouvée. Le guide de contribution du monodépôt donne les règles

@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=b537abff50a2532384f25b71a5bf716e58c3b9ccc27d3b9811bc4d32cd159e6f -->
+<!-- phil-dev source-sha256=a147fab029070db339f0ae287795747f27cc167f4450c57c365b3d787fe91a9c -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,27 @@
 Tous les changements notables de `phil/standard-webhooks-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.6.0-alpha - 2026-12-16
+
+### Modifié
+
+- Exige `phil/url` 0.2, la version mineure publiée le 2026-12-15, et aucune plus ancienne.
+- Accepte `phil/standard-webhooks` 0.2, la version mineure publiée le 2026-12-16, comme la 0.1.
+
+### Sécurité
+
+- La purge quotidienne n'oublie plus un identifiant traité tant qu'un rejeu de sa livraison est encore accepté.
+  `processed_retention` était comparée à deux fois la tolérance en secondes, un mois comptant pour 31 jours, mais la
+  purge la soustrayait au calendrier : un mois depuis le 1er mars faisait 28 jours, et un jour qui traverse un
+  changement de décalage horaire, 23 heures. La purge oublie maintenant les identifiants plus vieux que le même nombre
+  de secondes.
+- Exige `symfony/http-foundation` et `symfony/http-kernel` en 8.2.2 : les versions de sécurité de Symfony du 2026-12-16
+  corrigent les avis sur les versions antérieures, qui ne sont plus acceptées. Les avis corrigés :
+  `symfony/http-foundation` `CVE-2026-149603` (élevé), `CVE-2026-149628` (élevé), `CVE-2026-151726` (élevé),
+  `CVE-2026-149601`, `CVE-2026-149602`, `CVE-2026-149622`, `CVE-2026-151222` et `CVE-2026-150267` ;
+  `symfony/http-kernel` `CVE-2026-149617` (élevé), `CVE-2026-149618`, `CVE-2026-149623`, `CVE-2026-149630`,
+  `CVE-2026-149636`, `CVE-2026-149646`, `CVE-2026-150097` et `CVE-2026-151743`.
 
 ## 0.5.0-alpha - 2026-12-11
 

@@ -48,7 +48,9 @@ the worker. The message carries nothing, and a second run in the same day finds 
 `processed_retention` is an ISO 8601 duration, such as `P7D`, `P30D` or `PT12H`, of at least twice the `tolerance`: a
 first attempt may be processed up to one tolerance before its timestamp, and a replay of it accepted up to one
 tolerance after, so that an id forgotten sooner lets that replay be processed again. Keep it longer than the senders'
-whole retry schedule too, since every attempt carries the same id. A shorter one is refused at build time.
+whole retry schedule too, since every attempt carries the same id. A shorter one is refused at build time. The
+duration is counted in seconds from the Unix epoch, a month as 31 days and a year as 365, and the purge forgets the ids
+older than that many seconds, whatever the month or the changes of offset it spans.
 
 Without the Scheduler, or with ids kept elsewhere, call `purge()` from the application's own task:
 

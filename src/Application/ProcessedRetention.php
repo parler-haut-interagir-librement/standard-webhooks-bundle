@@ -27,7 +27,6 @@ final readonly class ProcessedRetention
     private const string PATTERN = '/^P(?=\d|T\d)(?:\d{1,9}Y)?(?:\d{1,9}M)?(?:\d{1,9}W)?(?:\d{1,9}D)?(?:T(?=\d)(?:\d{1,9}H)?(?:\d{1,9}M)?(?:\d{1,9}S)?)?$/D';
 
     private function __construct(
-        public DateInterval $interval,
         public int $seconds,
     ) {
     }
@@ -54,14 +53,16 @@ final readonly class ProcessedRetention
             throw new InvalidArgumentException(\sprintf('A retention of %s, %d seconds, is shorter than twice the timestamp tolerance, %d seconds: a replayed delivery would be processed again.', $duration, $seconds, $minimum));
         }
 
-        return new self($interval, $seconds);
+        return new self($seconds);
     }
 
     /**
-     * The moment before which the ids processed are forgotten.
+     * The moment before which the ids processed are forgotten: the seconds checked against the tolerance, in Unix
+     * time, so that no calendar month shorter than 31 days or day shortened by a change of offset forgets an id while
+     * its delivery could still be accepted.
      */
     public function before(DateTimeImmutable $now): DateTimeImmutable
     {
-        return $now->sub($this->interval);
+        return $now->setTimestamp($now->getTimestamp() - $this->seconds);
     }
 }

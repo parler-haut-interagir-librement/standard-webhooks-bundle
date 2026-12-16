@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phil\StandardWebhooksBundle\Tests\Unit\Application;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use Phil\StandardWebhooksBundle\Application\ProcessedRetention;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -47,7 +48,29 @@ final class ProcessedRetentionTest extends TestCase
     public function testAMonthCountsFromTheEpoch(): void
     {
         self::assertSame(31 * 86_400, ProcessedRetention::of('P1M', 300)->seconds);
-        self::assertSame('2026-11-02 12:00:00', ProcessedRetention::of('P1M', 300)->before(new DateTimeImmutable('2026-12-02 12:00 UTC'))->format('Y-m-d H:i:s'));
+        self::assertSame('2026-11-01 12:00:00', ProcessedRetention::of('P1M', 300)->before(new DateTimeImmutable('2026-12-02 12:00 UTC'))->format('Y-m-d H:i:s'));
+    }
+
+    /**
+     * A tolerance of 15.5 days validates a month as 31 days, twice the tolerance: subtracted on the calendar from
+     * March 1st, the same month was 28 days, and an id was forgotten while a replay of its delivery was still accepted.
+     */
+    public function testTheIdsAreForgottenAfterTheSecondsCheckedAgainstTheTolerance(): void
+    {
+        $retention = ProcessedRetention::of('P1M', 1_339_200);
+        $now = new DateTimeImmutable('2027-03-01 00:00 UTC');
+
+        self::assertSame($now->getTimestamp() - 2 * 1_339_200, $retention->before($now)->getTimestamp());
+        self::assertSame('2027-01-29 00:00:00', $retention->before($now)->format('Y-m-d H:i:s'));
+    }
+
+    public function testADayIsItsSecondsAcrossAChangeOfOffset(): void
+    {
+        $now = new DateTimeImmutable('2026-03-08 12:00', new DateTimeZone('America/Toronto'));
+        $before = ProcessedRetention::of('P1D', 300)->before($now);
+
+        self::assertSame($now->getTimestamp() - 86_400, $before->getTimestamp());
+        self::assertSame('America/Toronto', $before->getTimezone()->getName());
     }
 
     public function testADurationThatIsNotOneIsRefusedAndQuotedBounded(): void
