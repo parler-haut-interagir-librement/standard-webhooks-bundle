@@ -16,12 +16,14 @@ use Phil\StandardWebhooks\WebhookHeaders;
 use Phil\StandardWebhooks\WebhookId;
 use Phil\StandardWebhooks\WebhookReceiver;
 use Phil\StandardWebhooksBundle\Application\SigningKeys;
+use Phil\StandardWebhooksBundle\Application\SigningKeySource;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\DeliveryFailed;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
+use RuntimeException;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -128,6 +130,33 @@ final class WebhookSenderTest extends TestCase
             self::assertSame(TransportException::class, $deliveryFailed->cause);
             self::assertNull($deliveryFailed->getPrevious());
         }
+    }
+
+    public function testAStoreOfSigningKeysThatFailsIsARetryableFailure(): void
+    {
+        $sent = new ArrayObject();
+        $client = new MockHttpClient(static function (string $method, string $url) use ($sent): MockResponse {
+            $sent->append($url);
+
+            return new MockResponse('', ['http_code' => 204]);
+        });
+        $store = new class implements SigningKeySource {
+            public function signingKeys(): SigningKeys
+            {
+                throw new RuntimeException('The vault https://vault.internal/v1/keys?token=s3cr3t did not answer.');
+            }
+        };
+
+        try {
+            new WebhookSender($client, new Signer(), $store, new NativeClock(), allowPrivateNetworks: true)->send('https://hooks.example/hook', self::BODY, WebhookId::fromString('msg_1'));
+            self::fail('A delivery without its keys succeeded.');
+        } catch (DeliveryFailed $deliveryFailed) {
+            self::assertSame([null, 'The webhook msg_1 was not sent: its signing keys could not be read.', true, 'msg_1'], [$deliveryFailed->status, $deliveryFailed->getMessage(), $deliveryFailed->retryable, $deliveryFailed->id->value]);
+            self::assertSame(RuntimeException::class, $deliveryFailed->cause);
+            self::assertNull($deliveryFailed->getPrevious(), "The store's message, which may carry its credentials, stays out of the chain.");
+        }
+
+        self::assertSame([], $sent->getArrayCopy(), 'Nothing unsigned is sent.');
     }
 
     public function testATransportErrorKeepsOnlyTheOriginOfTheReceiversUrl(): void

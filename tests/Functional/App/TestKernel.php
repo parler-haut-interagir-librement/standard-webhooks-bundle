@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phil\StandardWebhooksBundle\Tests\Functional\App;
 
 use Override;
+use Phil\SecretsRotation\Store\InMemoryKeyRingStore;
 use Phil\StandardWebhooks\Ed25519SecretKey;
 use Phil\StandardWebhooks\ProcessedWebhookRepository;
 use Phil\StandardWebhooks\VerificationKeyProvider;
@@ -26,7 +27,8 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  * reload. The HTTP client hands each request to this same kernel, so that what the sender sends, the receiver
  * receives; the clock is fixed at {@see self::NOW}.
  *
- * With `signing_key_source: VaultSigningKeys`, the sender signs with the HMAC secret its store holds.
+ * With `signing_key_source: VaultSigningKeys`, the sender signs with the HMAC secret its store holds. With
+ * `signing_key_ring`, it signs with a key ring of phil/secrets-rotation-bundle, kept in the memory of `app.rings`.
  *
  * With `webhook_transport: true`, the Webhook component's `webhook.transport` sends through the same client. A test
  * may give more configuration, such as the component's own, loaded after the kernel's.
@@ -112,6 +114,7 @@ final class TestKernel extends Kernel
             ->args([self::HMAC_SECRET, self::senderKey()->publicKey()->toString()])
             ->public();
         $services->alias(VerificationKeyProvider::class, RotatingKeyProvider::class);
+        $services->set('app.rings', InMemoryKeyRingStore::class)->public();
         $services->set(VaultSigningKeys::class)->args([self::HMAC_SECRET])->public();
         $services->set(KernelForwarder::class)->args([service('kernel')]);
         $services->set('http_client', MockHttpClient::class)->args([service(KernelForwarder::class)]);

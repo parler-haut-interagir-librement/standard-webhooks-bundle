@@ -22,10 +22,11 @@ try {
 | `$id` | `null` for a new delivery, which gets `WebhookId::generate()`; **the first attempt's id for a retry**, so that the receiver's deduplication absorbs it |
 | `$headers` | More headers; `Content-Type` replaces `application/json`, the three signature headers cannot be replaced |
 
-It returns the delivery's id; it throws `DeliveryFailed` when the receiver answers outside `2xx`, does not answer,
-or has a URL the sender refuses. `DeliveryFailed::$retryable` says which: a `4xx` or a refused URL is permanent, the
-same delivery fails the same way; a `5xx` or no answer is worth retrying, with the same id, on the application's
-schedule — a Messenger retry strategy, an outbox and a scheduler —, within the receiver's deduplication window.
+It returns the delivery's id; it throws `DeliveryFailed` when the receiver answers outside `2xx`, does not answer, or
+has a URL the sender refuses, or when the store of the signing keys fails past their grace. `DeliveryFailed::$retryable`
+says which: a `4xx` or a refused URL is permanent, the same delivery fails the same way; a `5xx`, no answer or
+unavailable keys are worth retrying, with the same id, on the application's schedule — a Messenger retry strategy, an
+outbox and a scheduler —, within the receiver's deduplication window.
 
 A receiver's URL often holds the receiver's own secret, in its path or its query, and the HTTP client writes the URL
 into its transport errors. The message of a `DeliveryFailed` therefore shows each URL as `Phil\Url\ShownAddress` does,
@@ -57,8 +58,8 @@ Validate a URL when it is registered, too, and never relay a `DeliveryFailed` me
 the URL: it names the status or the transport error, which is what an internal scan would read.
 
 Without the `http_client` service (`framework.http_client`), `send()` throws a `LogicException`; without a signing
-key, too. The signing keys may come from a remote store rather than `signing_keys`: see
-[Configuration](configuration.md#signing-keys-from-a-remote-store).
+key, too. The signing keys may come from a remote store, or a secret of Symfony's vault, rather than
+`signing_keys`: see [Configuration](configuration.md#signing-keys-from-a-remote-store).
 
 ## Through the Webhook component
 

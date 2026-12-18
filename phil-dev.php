@@ -44,6 +44,14 @@ return [
             'Identical' => [
                 'ignoreSourceCodeByRegex' => ['->ifTrue\\(static fn \\(mixed \\$enabled\\): bool => true === \\$enabled && !interface_exists\\(.*'],
             ],
+            // signing_key_ring is refused without phil/secrets-rotation-bundle, which the suite requires: the mutants of
+            // the check differ only where KeyRings does not exist; the other mutants of the line are killed.
+            'NotIdentical' => [
+                'ignoreSourceCodeByRegex' => ['->ifTrue\\(static fn \\(mixed \\$secret\\): bool => null !== \\$secret && !class_exists\\(KeyRings::class\\)\\)'],
+            ],
+            'LogicalAndAllSubExprNegation' => [
+                'ignoreSourceCodeByRegex' => ['->ifTrue\\(static fn \\(mixed \\$secret\\): bool => null !== \\$secret && !class_exists\\(KeyRings::class\\)\\)'],
+            ],
             // A declared length of digits alone is compared to the limit: PHP compares a numeric string to an integer
             // by value, so the cast changes no outcome.
             'CastInt' => [

@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=1675a90c4a82ba5ca395a7d7e82effd1c397fae7b5e49491edec96023fd4c955 -->
+<!-- phil-dev source-sha256=2a0502875506f6dd8f34b02fc48945b5b699069e6ff2f6e0c65989459919bca2 -->
 # Envoi
 
 `WebhookSender::send()` fait une tentative d'une livraison : le corps, signé avec les clés de signature configurées à
@@ -23,11 +23,12 @@ try {
 | `$id` | `null` pour une nouvelle livraison, qui reçoit `WebhookId::generate()` ; **l'identifiant de la première tentative pour une nouvelle tentative**, pour que la déduplication du récepteur l'absorbe |
 | `$headers` | Des en-têtes de plus ; `Content-Type` remplace `application/json`, les trois en-têtes de signature ne peuvent pas être remplacés |
 
-Il retourne l'identifiant de la livraison ; il lance `DeliveryFailed` quand le récepteur répond hors de `2xx`, ne
-répond pas, ou a une URL que l'expéditeur refuse. `DeliveryFailed::$retryable` dit lequel. Un `4xx` ou une URL
-refusée est permanent : la même livraison échoue de la même façon. Un `5xx` ou une absence de réponse vaut une
-nouvelle tentative, avec le même identifiant, selon le calendrier de l'application — une stratégie de nouvelles
-tentatives de Messenger, une boîte d'envoi et un planificateur —, dans la fenêtre de déduplication du récepteur.
+Il retourne l'identifiant de la livraison ; il lance `DeliveryFailed` quand le récepteur répond hors de `2xx`, ne répond
+pas, ou a une URL que l'expéditeur refuse, ou quand le magasin des clés de signature échoue au-delà de leur délai de
+grâce. `DeliveryFailed::$retryable` dit lequel. Un `4xx` ou une URL refusée est permanent : la même livraison échoue de
+la même façon. Un `5xx`, une absence de réponse ou des clés indisponibles valent une nouvelle tentative, avec le même
+identifiant, selon le calendrier de l'application — une stratégie de nouvelles tentatives de Messenger, une boîte
+d'envoi et un planificateur —, dans la fenêtre de déduplication du récepteur.
 
 L'URL d'un récepteur contient souvent le secret du récepteur, dans son chemin ou sa requête, et le client HTTP écrit
 l'URL dans ses erreurs de transport. Le message d'une `DeliveryFailed` montre donc chaque URL comme
@@ -60,7 +61,8 @@ Validez aussi une URL quand elle est enregistrée, et ne relayez jamais le messa
 a enregistré l'URL : il nomme le code d'état ou l'erreur de transport, ce qu'une exploration interne lirait.
 
 Sans le service `http_client` (`framework.http_client`), `send()` lance une `LogicException` ; sans clé de signature
-aussi. Les clés de signature peuvent venir d'un magasin distant plutôt que de `signing_keys` : voyez
+aussi. Les clés de signature peuvent venir d'un magasin distant, ou d'un secret du coffre de Symfony, plutôt que de
+`signing_keys` : voyez
 [Configuration](configuration.md#des-clés-de-signature-dans-un-magasin-distant).
 
 ## Par le composant Webhook

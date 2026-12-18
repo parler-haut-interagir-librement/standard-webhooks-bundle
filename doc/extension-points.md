@@ -19,7 +19,9 @@ Each is an alias that the application points at a service of its own — see
 | Option | What it extends |
 |---|---|
 | `signing_keys` | The keys the application signs with, the first the current one; the others sign beside it during a rotation |
-| `signing_key_source`, `signing_key_lifetime` | The service that reads the signing keys from a remote store, and how long its keys are kept in memory |
+| `signing_key_source`, `signing_key_lifetime`, `signing_key_grace` | The service that reads the signing keys from a remote store, how long its keys are kept in memory, and how long past that they stand in for it when it fails |
+| `signing_key_secret` | The secret of Symfony's vault that holds the signing keys, in place of a service of the application's own |
+| `signing_key_ring` | The secret of phil/secrets-rotation-bundle whose key ring holds the signing keys, rotated by that bundle |
 | `verification_keys` | The keys deliveries are verified with |
 | `tolerance`, `audience` | How far a timestamp may be from the clock, and the receiver's name |
 | `connection` | Where processed ids are kept; `null` for a store of the application's own |

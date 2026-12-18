@@ -14,9 +14,12 @@ use Phil\StandardWebhooks\Tolerance;
 use Phil\StandardWebhooks\WebhookHeaders;
 use Phil\StandardWebhooks\WebhookReceiver;
 use Phil\StandardWebhooksBundle\Application\SigningKeys;
+use Phil\StandardWebhooksBundle\Application\SigningKeySource;
+use Phil\StandardWebhooksBundle\Infrastructure\Http\DeliveryFailed;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\HttpOptions;
 use Symfony\Component\RemoteEvent\RemoteEvent;
@@ -140,6 +143,27 @@ final class StandardWebhooksRequestSignerTest extends TestCase
         $this->expectExceptionObject(new LogicException('No signing key is configured: set phil_standard_webhooks.signing_keys, or have its signing_key_source give one.'));
 
         $this->signer(new SigningKeys())->configure($this->event('msg_1'), StandardWebhooksRequestSigner::SUBSCRIBER_SECRET, new HttpOptions()->setBody(self::BODY));
+    }
+
+    public function testAStoreOfSigningKeysThatFailsIsARetryableFailure(): void
+    {
+        $store = new class implements SigningKeySource {
+            public function signingKeys(): SigningKeys
+            {
+                throw new RuntimeException('The vault https://vault.internal/v1/keys?token=s3cr3t did not answer.');
+            }
+        };
+        $options = new HttpOptions()->setBody(self::BODY);
+
+        try {
+            new StandardWebhooksRequestSigner(new Signer(), $store, new MockClock(self::NOW))->configure($this->event('msg_1'), StandardWebhooksRequestSigner::SUBSCRIBER_SECRET, $options);
+            self::fail('A delivery without its keys was signed.');
+        } catch (DeliveryFailed $deliveryFailed) {
+            self::assertSame(['msg_1', 'The webhook msg_1 was not sent: its signing keys could not be read.', true, RuntimeException::class], [$deliveryFailed->id->value, $deliveryFailed->getMessage(), $deliveryFailed->retryable, $deliveryFailed->cause]);
+            self::assertNull($deliveryFailed->getPrevious());
+        }
+
+        self::assertArrayNotHasKey('headers', $options->toArray(), 'Nothing is signed.');
     }
 
     private function signer(SigningKeys $keys, float $timeout = 10.0): StandardWebhooksRequestSigner

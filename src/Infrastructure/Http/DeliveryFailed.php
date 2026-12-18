@@ -11,9 +11,9 @@ use RuntimeException;
 use Throwable;
 
 /**
- * A delivery the receiver did not acknowledge: an answer outside `2xx`, none, or a URL the sender refused to send to.
- * `retryable` says whether retrying it later, with the same id, can succeed: after a `5xx` or no answer, not after a
- * `4xx` or a refused URL.
+ * A delivery the receiver did not acknowledge: an answer outside `2xx`, none, a URL the sender refused to send to, or
+ * signing keys the store could not give. `retryable` says whether retrying it later, with the same id, can succeed:
+ * after a `5xx`, no answer or unavailable keys, not after a `4xx` or a refused URL.
  *
  * The message is for the sender's operators: it names the status, or the transport error, which a URL given by a
  * third party must not get back — relayed whole, it would tell that party what answers inside the network. A
@@ -30,7 +30,7 @@ final class DeliveryFailed extends RuntimeException implements WebhookException
         public readonly bool $retryable,
         string $message,
         /**
-         * The class of the transport error behind a delivery that was not answered.
+         * The class of the error behind a delivery that was not answered, or not signed.
          *
          * @var class-string<Throwable>|null
          */
@@ -47,6 +47,15 @@ final class DeliveryFailed extends RuntimeException implements WebhookException
     public static function unanswered(WebhookId $id, Throwable $previous): self
     {
         return new self($id, null, true, \sprintf('The webhook %s was not answered: %s', $id->value, self::withoutAddresses($previous->getMessage())), $previous::class);
+    }
+
+    /**
+     * The store of the signing keys failed past the grace of the last keys it gave. Its error stays out of the chain,
+     * named by its class in `cause`: a store's message may carry its own address or credentials.
+     */
+    public static function unsigned(WebhookId $id, Throwable $previous): self
+    {
+        return new self($id, null, true, \sprintf('The webhook %s was not sent: its signing keys could not be read.', $id->value), $previous::class);
     }
 
     public static function refused(WebhookId $id, string $reason): self

@@ -24,7 +24,9 @@ the work it guards share one transaction.
 |---|---|
 | Configuration: signing and verification keys, tolerance, audience, connection | Implemented and tested |
 | `VerifiedWebhookResolver`: the `VerifiedWebhook` controller argument | Implemented and tested |
-| `signing_key_source`: signing keys from a remote store, kept in memory for `signing_key_lifetime` | Implemented and tested |
+| `signing_key_source`: signing keys from a remote store, kept in memory for `signing_key_lifetime`, standing in for it `signing_key_grace` when it fails | Implemented and tested |
+| `signing_key_secret`: signing keys from a secret of Symfony's vault | Implemented and tested |
+| `signing_key_ring`: signing keys from a key ring of phil/secrets-rotation-bundle, rotated by its schedule | Implemented and tested |
 | `WebhookSender` and `DeliveryFailed` | Implemented and tested |
 | `webhook.transport` of the Webhook component, signed and guarded (`webhook_transport`) | Implemented and tested |
 | `DbalProcessedWebhooks`, its table and schema listener | Implemented and tested |
@@ -68,7 +70,7 @@ $id = $sender->send('https://partner.example/webhooks', $body);   // a WebhookSe
 ## Requirements
 
 PHP 8.5 or later; `phil/standard-webhooks` 0.1, which requires `ext-sodium`; `phil/url` 0.1.6, which requires the intl,
-mbstring and URI extensions; `psr/clock` 1.0; Symfony 8.2's dependency injection, config, HTTP foundation and HTTP
+mbstring and URI extensions; `psr/clock` 1.0; Symfony 8.2.2's dependency injection, config, HTTP foundation and HTTP
 kernel. Symfony's HTTP client, Doctrine DBAL and ORM with DoctrineBundle, Symfony Console and Symfony Webhook are
 optional.
 

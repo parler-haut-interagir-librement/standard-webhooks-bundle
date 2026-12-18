@@ -9,7 +9,9 @@ use Phil\StandardWebhooks\Signer;
 use Phil\StandardWebhooks\WebhookId;
 use Phil\StandardWebhooks\WebhookTimestamp;
 use Phil\StandardWebhooksBundle\Application\SigningKeySource;
+use Phil\StandardWebhooksBundle\Infrastructure\Http\DeliveryFailed;
 use Psr\Clock\ClockInterface;
+use RuntimeException;
 use SensitiveParameter;
 use Symfony\Component\HttpClient\HttpOptions;
 use Symfony\Component\RemoteEvent\RemoteEvent;
@@ -60,8 +62,16 @@ final readonly class StandardWebhooksRequestSigner implements RequestConfigurato
             throw new LogicException('The body of a webhook must be serialized to a string before it is signed: keep the body configurator of webhook.transport.');
         }
 
-        [$key, $others] = $this->keys->signingKeys()->split();
-        $signed = $this->signer->sign(WebhookId::fromString($event->getId()), WebhookTimestamp::fromDateTime($this->clock->now()), $body, $key, ...$others);
+        $id = WebhookId::fromString($event->getId());
+
+        try {
+            $keys = $this->keys->signingKeys();
+        } catch (RuntimeException $runtimeException) {
+            throw DeliveryFailed::unsigned($id, $runtimeException);
+        }
+
+        [$key, $others] = $keys->split();
+        $signed = $this->signer->sign($id, WebhookTimestamp::fromDateTime($this->clock->now()), $body, $key, ...$others);
 
         $options
             ->setHeaders([...$this->unsigned($current['headers'] ?? []), ...$signed->toArray()])

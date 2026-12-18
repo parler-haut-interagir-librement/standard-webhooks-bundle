@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Phil\StandardWebhooksBundle\Tests\Unit;
 
 use Doctrine\Bundle\DoctrineBundle\DependencyInjection\DoctrineExtension;
+use InvalidArgumentException;
 use Phil\RateLimitBundle\Application\AbuseReporter;
+use Phil\SecretsRotationBundle\Application\KeyRings;
+use Phil\SecretsRotationBundle\PhilSecretsRotationBundle;
 use Phil\StandardWebhooks\FixedKeys;
 use Phil\StandardWebhooks\ProcessedWebhookRepository;
 use Phil\StandardWebhooks\Signer;
@@ -23,6 +26,8 @@ use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaLi
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
 use Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource;
+use Phil\StandardWebhooksBundle\Infrastructure\Keys\KeyRingSigningKeys;
+use Phil\StandardWebhooksBundle\Infrastructure\Keys\SymfonySecretSigningKeys;
 use Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler;
 use Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
@@ -85,6 +90,8 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertSame(SigningKeys::class, (string) $container->getAlias(SigningKeySource::class), 'The deliveries are signed with signing_keys by default.');
         self::assertFalse($container->hasDefinition(CachedSigningKeySource::class));
         self::assertSame(SigningKeys::class, (string) $this->load([['signing_key_source' => null]])->getAlias(SigningKeySource::class));
+        self::assertSame(SigningKeys::class, (string) $this->load([['signing_key_secret' => null]])->getAlias(SigningKeySource::class));
+        self::assertFalse($container->hasDefinition(SymfonySecretSigningKeys::class));
         self::assertSame([[]], $container->getDefinition(FixedKeys::class)->getArguments());
         self::assertNull($container->getDefinition(WebhookReceiver::class)->getArgument(2));
         self::assertSame([false, false, false], [$container->getDefinition(WebhookSender::class)->getArgument('$allowPrivateNetworks'), $container->getDefinition(WebhookSender::class)->getArgument('$allowPlainHttp'), $container->getDefinition(WebhookSender::class)->getArgument('$allowLocalhost')], 'Deliveries go to https URLs outside private networks and localhost by default.');
@@ -162,13 +169,72 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         $container = $this->load([['signing_key_source' => 'app.vault_signing_keys', 'signing_key_lifetime' => 60]]);
 
         self::assertSame(CachedSigningKeySource::class, (string) $container->getAlias(SigningKeySource::class));
-        self::assertEquals([new Reference('app.vault_signing_keys'), new Reference('clock'), 60], $container->getDefinition(CachedSigningKeySource::class)->getArguments());
+        self::assertEquals([new Reference('app.vault_signing_keys'), new Reference('clock'), 60, 900], $container->getDefinition(CachedSigningKeySource::class)->getArguments());
         self::assertSame(300, $this->load([['signing_key_source' => 'app.vault_signing_keys']])->getDefinition(CachedSigningKeySource::class)->getArgument(2), 'The keys of the source are kept five minutes by default.');
+        self::assertFalse($container->hasDefinition(SymfonySecretSigningKeys::class));
+    }
+
+    public function testTheLastKeysOfTheStoreStandInForItDuringTheGrace(): void
+    {
+        self::assertSame(900, $this->load([['signing_key_source' => 'app.vault_signing_keys']])->getDefinition(CachedSigningKeySource::class)->getArgument(3), 'The last keys stand in for a failing store fifteen minutes by default.');
+        self::assertSame(0, $this->load([['signing_key_source' => 'app.vault_signing_keys', 'signing_key_grace' => 0]])->getDefinition(CachedSigningKeySource::class)->getArgument(3), 'No grace fails at once.');
+    }
+
+    public function testASecretOfTheVaultGivesTheSigningKeys(): void
+    {
+        $container = $this->load([['signing_key_secret' => 'WEBHOOK_SIGNING_KEYS', 'signing_key_lifetime' => 60, 'signing_key_grace' => 120]]);
+
+        self::assertSame(CachedSigningKeySource::class, (string) $container->getAlias(SigningKeySource::class));
+        self::assertEquals([new Reference(SymfonySecretSigningKeys::class), new Reference('clock'), 60, 120], $container->getDefinition(CachedSigningKeySource::class)->getArguments());
+        self::assertEquals([new Reference('secrets.vault'), 'WEBHOOK_SIGNING_KEYS'], $container->getDefinition(SymfonySecretSigningKeys::class)->getArguments());
+    }
+
+    public function testAKeyRingOfSecretsRotationGivesTheSigningKeys(): void
+    {
+        $container = new ContainerBuilder();
+        $secretsRotation = new PhilSecretsRotationBundle()->getContainerExtension();
+        self::assertNotNull($secretsRotation);
+        $container->registerExtension($secretsRotation);
+        $this->extension()->load([['signing_key_ring' => 'webhooks', 'signing_key_lifetime' => 60, 'signing_key_grace' => 120]], $container);
+
+        self::assertSame(CachedSigningKeySource::class, (string) $container->getAlias(SigningKeySource::class));
+        self::assertEquals([new Reference(KeyRingSigningKeys::class), new Reference('clock'), 60, 120], $container->getDefinition(CachedSigningKeySource::class)->getArguments());
+        self::assertEquals([new Reference(KeyRings::class), 'webhooks'], $container->getDefinition(KeyRingSigningKeys::class)->getArguments());
+    }
+
+    public function testAKeyRingWithoutSecretsRotationIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('phil_standard_webhooks.signing_key_ring reads the key ring of the secret "webhooks": register PhilSecretsRotationBundle and declare the secret under phil_secrets_rotation.secrets.');
+
+        $extension = $this->extension();
+        self::assertInstanceOf(PrependExtensionInterface::class, $extension);
+        $container = new ContainerBuilder();
+        $container->registerExtension($extension);
+        $container->loadFromExtension('phil_standard_webhooks', ['signing_key_ring' => 'webhooks']);
+
+        $extension->prepend($container);
+    }
+
+    public function testAKeyRingIsAcceptedWithSecretsRotation(): void
+    {
+        $extension = $this->extension();
+        self::assertInstanceOf(PrependExtensionInterface::class, $extension);
+        $secretsRotation = new PhilSecretsRotationBundle()->getContainerExtension();
+        self::assertNotNull($secretsRotation);
+        $container = new ContainerBuilder();
+        $container->registerExtension($secretsRotation);
+        $container->registerExtension($extension);
+        $container->loadFromExtension('phil_standard_webhooks', ['signing_key_ring' => 'webhooks']);
+
+        $extension->prepend($container);
+
+        self::assertSame([['connection' => null], ['signing_key_ring' => 'webhooks']], $container->getExtensionConfig('phil_standard_webhooks'));
     }
 
     public function testARefusedConfiguration(): void
     {
-        foreach ([[['signing_key_source' => ''], 'The signing_key_source is the id of a service'], [['signing_key_source' => 12], 'The signing_key_source is the id of a service'], [['signing_key_lifetime' => 0], 'Should be greater than or equal to 1'], [['signing_key_source' => 'app.vault_signing_keys', 'signing_keys' => ['whsk_a']], 'The signing keys come from signing_keys or from signing_key_source, not from both'], [['audience' => ''], 'The audience is a name, or null to accept any'], [['tolerance' => 0], 'Should be greater than or equal to 1'], [['max_body_bytes' => 0], 'Should be greater than or equal to 1'], [['receiver' => ''], 'The receiver is a name of 1 to 64 letters'], [['receiver' => str_repeat('a', 65)], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 'shop partner'], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 12], 'The receiver is a name of 1 to 64 letters'], [['processed_retention' => 'PT9M'], 'A retention of PT9M, 540 seconds, is shorter than twice the timestamp tolerance, 600 seconds'], [['processed_retention' => 'PT4M', 'tolerance' => 121], 'shorter than twice the timestamp tolerance, 242 seconds'], [['processed_retention' => '7 days'], 'A retention is an ISO 8601 duration'], [['processed_retention' => 7], 'The processed_retention is an ISO 8601 duration, such as "P7D"']] as [$config, $message]) {
+        foreach ([[['signing_key_source' => ''], 'The signing_key_source is the id of a service'], [['signing_key_source' => 12], 'The signing_key_source is the id of a service'], [['signing_key_lifetime' => 0], 'Should be greater than or equal to 1'], [['signing_key_source' => 'app.vault_signing_keys', 'signing_keys' => ['whsk_a']], 'The signing keys come from one of signing_keys, signing_key_source, signing_key_secret and signing_key_ring, not from several'], [['signing_key_ring' => 'webhooks', 'signing_key_secret' => 'WEBHOOK_SIGNING_KEYS'], 'not from several'], [['signing_key_ring' => ''], 'The signing_key_ring is the name of a secret'], [['signing_key_ring' => 12], 'The signing_key_ring is the name of a secret'], [['signing_key_secret' => 'WEBHOOK_SIGNING_KEYS', 'signing_keys' => ['whsk_a']], 'not from several'], [['signing_key_secret' => 'WEBHOOK_SIGNING_KEYS', 'signing_key_source' => 'app.vault_signing_keys'], 'not from several'], [['signing_key_secret' => ''], 'The signing_key_secret is the name of a secret'], [['signing_key_secret' => 'WEBHOOK-KEYS'], 'The signing_key_secret is the name of a secret'], [['signing_key_secret' => "KEYS\n"], 'The signing_key_secret is the name of a secret'], [['signing_key_secret' => 12], 'The signing_key_secret is the name of a secret'], [['signing_key_grace' => -1], 'Should be greater than or equal to 0'], [['audience' => ''], 'The audience is a name, or null to accept any'], [['tolerance' => 0], 'Should be greater than or equal to 1'], [['max_body_bytes' => 0], 'Should be greater than or equal to 1'], [['receiver' => ''], 'The receiver is a name of 1 to 64 letters'], [['receiver' => str_repeat('a', 65)], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 'shop partner'], 'The receiver is a name of 1 to 64 letters'], [['receiver' => 12], 'The receiver is a name of 1 to 64 letters'], [['processed_retention' => 'PT9M'], 'A retention of PT9M, 540 seconds, is shorter than twice the timestamp tolerance, 600 seconds'], [['processed_retention' => 'PT4M', 'tolerance' => 121], 'shorter than twice the timestamp tolerance, 242 seconds'], [['processed_retention' => '7 days'], 'A retention is an ISO 8601 duration'], [['processed_retention' => 7], 'The processed_retention is an ISO 8601 duration, such as "P7D"']] as [$config, $message]) {
             try {
                 $this->load([$config]);
                 self::fail($message);

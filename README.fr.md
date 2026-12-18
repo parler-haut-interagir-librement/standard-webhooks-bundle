@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=9d521e5dc95b858f953ce7f83d4621be9be22908d78b4b389723aa40767d3c90 -->
+<!-- phil-dev source-sha256=a8bea20f3245f6b79b9ac5e63ba0048dbe411ae00bda6bd8d15b803ecd883d8a -->
 # phil/standard-webhooks-bundle
 
 **Des livraisons de webhooks vérifiées en arguments de contrôleur, et des webhooks signés envoyés depuis Symfony.**
@@ -25,7 +25,9 @@ traitement : la déduplication et le travail qu'elle protège partagent ainsi un
 |---|---|
 | Configuration : clés de signature et de vérification, tolérance, audience, connexion | Implémenté et testé |
 | `VerifiedWebhookResolver` : l'argument de contrôleur `VerifiedWebhook` | Implémenté et testé |
-| `signing_key_source` : des clés de signature dans un magasin distant, gardées en mémoire `signing_key_lifetime` | Implémenté et testé |
+| `signing_key_source` : des clés de signature dans un magasin distant, gardées en mémoire `signing_key_lifetime`, le remplaçant `signing_key_grace` quand il échoue | Implémenté et testé |
+| `signing_key_secret` : des clés de signature dans un secret du coffre de Symfony | Implémenté et testé |
+| `signing_key_ring` : des clés de signature dans un anneau de phil/secrets-rotation-bundle, que son calendrier fait tourner | Implémenté et testé |
 | `WebhookSender` et `DeliveryFailed` | Implémenté et testé |
 | `webhook.transport` du composant Webhook, signé et protégé (`webhook_transport`) | Implémenté et testé |
 | `DbalProcessedWebhooks`, sa table et son écouteur de schéma | Implémenté et testé |
@@ -71,8 +73,8 @@ $id = $sender->send('https://partner.example/webhooks', $body);   // a WebhookSe
 
 PHP 8.5 ou plus récent ; `phil/standard-webhooks` 0.1, qui requiert `ext-sodium` ; `phil/url` 0.1.6, qui requiert les
 extensions intl, mbstring et URI ; `psr/clock` 1.0 ; les composants dependency injection, config, HTTP foundation et
-HTTP kernel de Symfony 8.2. Le client HTTP de Symfony, Doctrine DBAL et ORM avec DoctrineBundle, Symfony Console et Symfony Webhook
-sont facultatifs.
+HTTP kernel de Symfony 8.2.2. Le client HTTP de Symfony, Doctrine DBAL et ORM avec DoctrineBundle, Symfony Console et
+Symfony Webhook sont facultatifs.
 
 ## Contribuer
 

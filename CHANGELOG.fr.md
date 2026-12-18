@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=a147fab029070db339f0ae287795747f27cc167f4450c57c365b3d787fe91a9c -->
+<!-- phil-dev source-sha256=48f3ec0786330e1e2e434ec39833b657ae8a3edc516b94a2aea2962f0ecb7bb7 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,49 @@
 Tous les changements notables de `phil/standard-webhooks-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.7.0-alpha - 2026-12-18
+
+### Ajouté
+
+- `signing_key_ring` : le nom d'un secret de `phil/secrets-rotation-bundle` dont l'anneau de clés tient les clés de
+  signature, chaque matériau un secret HMAC `v1`, le courant d'abord, la clé préparée et les précédentes signant à
+  côté ; `KeyRingSigningKeys` le lit par `KeyRings` une fois par `signing_key_lifetime`, couvert par
+  `signing_key_grace`. Une rotation du secret, par le calendrier ou les commandes de ce bundle, atteint les expéditeurs
+  sans déploiement. Un seul de `signing_keys`, `signing_key_source`, `signing_key_secret` et `signing_key_ring` ; un
+  anneau sans `PhilSecretsRotationBundle` enregistré est refusé à la construction.
+- `signing_key_secret` : le nom d'un secret du coffre de Symfony (`framework.secrets`) qui tient les clés de
+  signature, séparées par des espaces ou des sauts de ligne, la clé courante en premier ; `SymfonySecretSigningKeys`
+  le révèle depuis `secrets.vault` une fois par `signing_key_lifetime`, pour qu'un travailleur en cours voie une
+  nouvelle valeur sans redémarrer. Une seule option parmi `signing_keys`, `signing_key_source` et
+  `signing_key_secret` ; plusieurs sont refusées à la construction.
+- `signing_key_grace`, 900 secondes par défaut : quand le magasin de `signing_key_source` ou de `signing_key_secret`
+  échoue, les dernières clés qu'il a données continuent de signer aussi longtemps après leur durée de vie, le magasin
+  étant interrogé de nouveau une fois par durée de vie entre-temps ; 0 échoue tout de suite.
+- `DeliveryFailed::unsigned()` : passé le délai de grâce, ou quand le magasin n'a jamais répondu,
+  `WebhookSender::send()` et le signataire de `webhook.transport` lèvent une `DeliveryFailed` `retryable` sans code
+  d'état, l'exception du magasin nommée par sa classe dans `cause` et tenue hors de la chaîne.
+
+### Modifié
+
+- Une `RuntimeException` du magasin des clés de signature n'atteint plus telle quelle l'appelant de
+  `WebhookSender::send()` : elle devient une `DeliveryFailed` `retryable`, pour que le calendrier de nouvelles
+  tentatives de l'application la couvre comme une livraison sans réponse. Les autres exceptions, comme une clé mal
+  formée, atteignent toujours l'appelant telles quelles.
+
+- `ProcessedRetention` n'a plus la propriété publique `$interval` : `before()` soustrait `$seconds`, la durée
+  comparée à la tolérance.
+- Les dépendances de développement prennent `phil/secrets-rotation` et `phil/secrets-rotation-bundle` 0.1, pour les
+  tests de `signing_key_ring`.
+- Accepte `phil/url` 0.3, la version mineure qu'ouvre sa branche principale, ainsi que 0.2.
+
+### Sécurité
+
+- Refuse `symfony/http-client` et `symfony/webhook` avant la 8.2.2 quand ils sont installés : le paquet s'en sert à
+  l'exécution quand l'application les a, et les versions de sécurité de Symfony du 2026-12-16 corrigent les avis sur les
+  versions antérieures, qui ne sont plus acceptées. Les avis corrigés : `symfony/http-client` `CVE-2026-151740` (élevé),
+  `CVE-2026-149624`, `CVE-2026-149625`, `CVE-2026-149634`, `CVE-2026-149651`, `CVE-2026-149652`, `CVE-2026-151737`,
+  `CVE-2026-151741` et `CVE-2026-149626` ; `symfony/webhook` `CVE-2026-149651`.
 
 ## 0.6.0-alpha - 2026-12-16
 

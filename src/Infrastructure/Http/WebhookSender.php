@@ -12,6 +12,7 @@ use Phil\StandardWebhooksBundle\Application\SigningKeySource;
 use Phil\Url\Exception\InvalidUrl;
 use Phil\Url\Url;
 use Psr\Clock\ClockInterface;
+use RuntimeException;
 use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -52,7 +53,7 @@ final readonly class WebhookSender
      *
      * @return WebhookId the id of the delivery, to retry with
      *
-     * @throws DeliveryFailed when the receiver does not answer `2xx`
+     * @throws DeliveryFailed when the receiver does not answer `2xx`, or the store of the signing keys fails
      */
     public function send(string $url, string $body, ?WebhookId $id = null, array $headers = []): WebhookId
     {
@@ -67,7 +68,13 @@ final readonly class WebhookSender
             throw DeliveryFailed::refused($id, $this->allowPlainHttp ? "the receiver's URL is not an http or https URL to a host name" : "the receiver's URL is not an https URL to a host name");
         }
 
-        [$key, $others] = $this->keys->signingKeys()->split();
+        try {
+            $keys = $this->keys->signingKeys();
+        } catch (RuntimeException $runtimeException) {
+            throw DeliveryFailed::unsigned($id, $runtimeException);
+        }
+
+        [$key, $others] = $keys->split();
         $signed = $this->signer->sign($id, WebhookTimestamp::fromDateTime($this->clock->now()), $body, $key, ...$others);
 
         try {

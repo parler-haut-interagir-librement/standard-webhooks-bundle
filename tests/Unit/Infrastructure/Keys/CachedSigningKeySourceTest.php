@@ -70,6 +70,112 @@ final class CachedSigningKeySourceTest extends TestCase
         self::assertSame($keys, $cached->signingKeys(), 'The next delivery asks the source again.');
     }
 
+    public function testTheLastKeysStandInForAFailingStoreDuringTheGrace(): void
+    {
+        $keys = new SigningKeys(HmacSecret::generate());
+        $restored = new SigningKeys(HmacSecret::generate());
+        $down = new RuntimeException('The vault is down.');
+        $source = $this->source($keys, $down, $down, $down, $restored);
+        $clock = new MockClock('2026-12-16 12:00:00');
+        $cached = new CachedSigningKeySource($source, $clock, 60, 150);
+
+        $cached->signingKeys();
+
+        $clock->sleep(60);
+        self::assertSame($keys, $cached->signingKeys(), 'The store fails at the end of the lifetime: the last keys sign.');
+        self::assertCount(2, $source);
+        $clock->sleep(59);
+        self::assertSame($keys, $cached->signingKeys(), 'Meanwhile, the store is not asked again before one more lifetime.');
+        self::assertCount(2, $source);
+        $clock->sleep(1);
+        self::assertSame($keys, $cached->signingKeys(), 'One lifetime after the failure, the store is asked again.');
+        self::assertCount(3, $source);
+        $clock->sleep(60);
+        self::assertSame($keys, $cached->signingKeys());
+        self::assertCount(4, $source);
+        $clock->sleep(29);
+        self::assertSame($keys, $cached->signingKeys());
+        self::assertCount(4, $source);
+        $clock->sleep(1);
+        self::assertSame($restored, $cached->signingKeys(), 'The store is asked again at the end of the grace, not one lifetime after its last failure.');
+        self::assertCount(5, $source);
+    }
+
+    public function testPastTheGraceTheFailureReachesTheCaller(): void
+    {
+        $keys = new SigningKeys(HmacSecret::generate());
+        $down = new RuntimeException('The vault is down.');
+        $clock = new MockClock('2026-12-16 12:00:00');
+        $cached = new CachedSigningKeySource($this->source($keys, $down, $down, $down), $clock, 60, 100);
+
+        $cached->signingKeys();
+
+        $clock->sleep(60);
+        self::assertSame($keys, $cached->signingKeys());
+        $clock->sleep(60);
+        self::assertSame($keys, $cached->signingKeys(), 'Within the grace, the last keys still sign.');
+        $clock->sleep(40);
+
+        $this->expectExceptionObject($down);
+
+        $cached->signingKeys();
+    }
+
+    public function testWithoutGraceAFailureReachesTheCallerAtOnce(): void
+    {
+        $down = new RuntimeException('The vault is down.');
+        $clock = new MockClock('2026-12-16 12:00:00');
+        $cached = new CachedSigningKeySource($this->source(new SigningKeys(), $down), $clock, 60, 0);
+
+        $cached->signingKeys();
+
+        $clock->sleep(60);
+
+        $this->expectExceptionObject($down);
+
+        $cached->signingKeys();
+    }
+
+    public function testTheGraceIsFifteenMinutesByDefault(): void
+    {
+        $keys = new SigningKeys(HmacSecret::generate());
+        $down = new RuntimeException('The vault is down.');
+        $clock = new MockClock('2026-12-16 12:00:00');
+        $cached = new CachedSigningKeySource($this->source($keys, $down, $down), $clock);
+
+        $cached->signingKeys();
+
+        $clock->sleep(300 + 899);
+        self::assertSame($keys, $cached->signingKeys());
+        $clock->sleep(1);
+
+        $this->expectExceptionObject($down);
+
+        $cached->signingKeys();
+    }
+
+    public function testAnErrorOtherThanAnUnavailableStoreIsNeverCoveredByTheGrace(): void
+    {
+        $misconfigured = new InvalidArgumentException('A signing key starts with "whsk_" or "whsec_".');
+        $clock = new MockClock('2026-12-16 12:00:00');
+        $cached = new CachedSigningKeySource($this->source(new SigningKeys(), $misconfigured), $clock, 60);
+
+        $cached->signingKeys();
+
+        $clock->sleep(60);
+
+        $this->expectExceptionObject($misconfigured);
+
+        $cached->signingKeys();
+    }
+
+    public function testTheGraceIsZeroSecondsAtLeast(): void
+    {
+        $this->expectExceptionObject(new InvalidArgumentException('The grace of the signing keys is 0 seconds or more, not -1.'));
+
+        new CachedSigningKeySource(new SigningKeys(), new MockClock(), 60, -1);
+    }
+
     public function testTheLifetimeIsOneSecondAtLeast(): void
     {
         self::assertTrue(new CachedSigningKeySource(new SigningKeys(), new MockClock(), 1)->signingKeys()->isEmpty(), 'A lifetime of one second is accepted.');
@@ -82,14 +188,14 @@ final class CachedSigningKeySourceTest extends TestCase
     /**
      * A source that gives its answers in turn, and counts how often it is asked.
      */
-    private function source(RuntimeException|SigningKeys ...$answers): SigningKeySource&Countable
+    private function source(InvalidArgumentException|RuntimeException|SigningKeys ...$answers): SigningKeySource&Countable
     {
         return new class(array_values($answers)) implements SigningKeySource, Countable {
             /** @var int<0, max> */
             private int $calls = 0;
 
             /**
-             * @param list<RuntimeException|SigningKeys> $answers
+             * @param list<InvalidArgumentException|RuntimeException|SigningKeys> $answers
              */
             public function __construct(private readonly array $answers)
             {
@@ -99,7 +205,7 @@ final class CachedSigningKeySourceTest extends TestCase
             {
                 $answer = $this->answers[$this->calls++];
 
-                if ($answer instanceof RuntimeException) {
+                if (!$answer instanceof SigningKeys) {
                     throw $answer;
                 }
 

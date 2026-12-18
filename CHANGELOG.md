@@ -6,6 +6,47 @@ All notable changes to `phil/standard-webhooks-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.7.0-alpha - 2026-12-18
+
+### Added
+
+- `signing_key_ring`: the name of a secret of `phil/secrets-rotation-bundle` whose key ring holds the signing keys,
+  each material a `v1` HMAC secret, the current one first, the staged and previous ones signing beside it;
+  `KeyRingSigningKeys` reads it through `KeyRings` once per `signing_key_lifetime`, covered by `signing_key_grace`. A
+  rotation of the secret, by that bundle's schedule or commands, reaches the senders without a deployment. One of
+  `signing_keys`, `signing_key_source`, `signing_key_secret` and `signing_key_ring` at most; a key ring without
+  `PhilSecretsRotationBundle` registered is refused at build time.
+- `signing_key_secret`: the name of a secret of Symfony's vault (`framework.secrets`) that holds the signing keys,
+  separated by spaces or line breaks, the current one first; `SymfonySecretSigningKeys` reveals it from
+  `secrets.vault` once per `signing_key_lifetime`, so that a running worker sees a new value without a restart. One
+  of `signing_keys`, `signing_key_source` and `signing_key_secret` at most; several are refused at build time.
+- `signing_key_grace`, 900 seconds by default: when the store of `signing_key_source` or `signing_key_secret` fails,
+  the last keys it gave keep signing for that long past their lifetime, the store being asked again once per lifetime
+  meanwhile; 0 fails at once.
+- `DeliveryFailed::unsigned()`: past the grace, or when the store has never answered, `WebhookSender::send()` and the
+  signer of `webhook.transport` throw a retryable `DeliveryFailed` without a status, the store's exception named by
+  its class in `cause` and kept out of the chain.
+
+### Changed
+
+- A `RuntimeException` of the store of the signing keys no longer reaches the caller of `WebhookSender::send()` as it
+  is: it becomes a retryable `DeliveryFailed`, so that the application's retry schedule covers it like an unanswered
+  delivery. Other exceptions, such as a malformed key, still reach the caller as they are.
+
+- `ProcessedRetention` no longer has the public property `$interval`: `before()` subtracts `$seconds`, the duration
+  checked against the tolerance.
+- The development requirements take `phil/secrets-rotation` and `phil/secrets-rotation-bundle` 0.1, for the tests of
+  `signing_key_ring`.
+- Accepts `phil/url` 0.3, the minor version its main branch opens, as well as 0.2.
+
+### Security
+
+- Refuses `symfony/http-client` and `symfony/webhook` before 8.2.2 when installed: the package runs them when the
+  application has them, and the security releases of Symfony of 2026-12-16 fix the advisories on the earlier versions,
+  which are no longer accepted. The advisories fixed: `symfony/http-client` `CVE-2026-151740` (high), `CVE-2026-149624`,
+  `CVE-2026-149625`, `CVE-2026-149634`, `CVE-2026-149651`, `CVE-2026-149652`, `CVE-2026-151737`, `CVE-2026-151741` and
+  `CVE-2026-149626`; `symfony/webhook` `CVE-2026-149651`.
+
 ## 0.6.0-alpha - 2026-12-16
 
 ### Changed
