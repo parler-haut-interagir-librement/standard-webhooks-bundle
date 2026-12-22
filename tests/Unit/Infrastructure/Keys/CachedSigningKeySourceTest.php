@@ -221,4 +221,17 @@ final class CachedSigningKeySourceTest extends TestCase
             }
         };
     }
+
+    public function testTheKeysAreKeptForTheirLengthWhenTheClocksGoBack(): void
+    {
+        $clock = new MockClock('2026-11-01 01:59:30', 'America/Toronto');
+        $source = $this->source(new SigningKeys(), new SigningKeys());
+        $cached = new CachedSigningKeySource($source, $clock, 60, 0);
+        $cached->signingKeys();
+
+        $clock->sleep(60);
+        $cached->signingKeys();
+
+        self::assertCount(2, $source);
+    }
 }

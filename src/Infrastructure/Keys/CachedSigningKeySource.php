@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phil\StandardWebhooksBundle\Infrastructure\Keys;
 
+use DateInterval;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Phil\StandardWebhooksBundle\Application\SigningKeys;
@@ -77,6 +78,6 @@ final class CachedSigningKeySource implements SigningKeySource
 
     private function later(DateTimeImmutable $moment, int $seconds): DateTimeImmutable
     {
-        return $moment->modify(\sprintf('+%d seconds', $seconds));
+        return $moment->add(new DateInterval(\sprintf('PT%dS', $seconds)));
     }
 }
