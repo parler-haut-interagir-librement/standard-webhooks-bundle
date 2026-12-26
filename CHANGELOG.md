@@ -6,6 +6,34 @@ All notable changes to `phil/standard-webhooks-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.8.0-alpha - 2026-12-26
+
+### Added
+
+- `DeliveryFailed::$retryAfter`: the seconds the receiver asks to wait with `Retry-After`, a number or an HTTP date, of
+  an answer worth retrying; a day at most, null when it asks for none. `WebhookSender` and `webhook.transport` log it.
+- With `webhook_transport: true` and `symfony/messenger` installed, the retry of a `SendWebhookMessage` waits as long
+  as the receiver asks, in place of the delay of the retry strategy, whose `max_retries` still applies. The failure
+  is then a `RecoverableMessageHandlingException`, whose previous exception is the `DeliveryFailed`.
+
+### Changed
+
+- `signing_key_ring` needs `phil/secrets-rotation-bundle` 0.2, which no longer leaves leaked keys signing when a
+  compromise fails halfway; earlier versions are refused.
+- Requires `psr/log`, which `symfony/http-kernel` already brings, and `ext-ctype`, which PHP enables by default.
+- The development requirements accept `phil/rate-limit-bundle` 0.4, the minor version its main branch opens, as well as
+  0.3.3.
+- The development requirements take `phil/secrets-rotation` 0.2, the minor version its main branch opens, and no earlier
+  one.
+
+### Fixed
+
+- A `DeliveryFailed` for an answer of `408` or `429` is `retryable`: it was taken for a permanent refusal, and a
+  receiver that limits its rate lost the delivery.
+- `signing_key_secret` reads the local vault, `secrets.local_vault`, before the encrypted one, as Symfony does for its
+  secrets: a key set by `secrets:set --local`, or by the environment, was ignored, and a development machine signed with
+  the shared key. The environment variable of that name, when a server has one, now replaces the secret.
+
 ## 0.7.1-alpha - 2026-12-22
 
 ### Fixed

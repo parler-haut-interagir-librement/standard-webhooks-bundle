@@ -23,6 +23,7 @@ use Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource;
 use Phil\StandardWebhooksBundle\Infrastructure\Keys\KeyRingSigningKeys;
 use Phil\StandardWebhooksBundle\Infrastructure\Keys\SymfonySecretSigningKeys;
 use Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler;
+use Phil\StandardWebhooksBundle\Infrastructure\Messenger\RetryAfterSendWebhookHandler;
 use Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
@@ -35,6 +36,7 @@ use Symfony\Component\DependencyInjection\Kernel\AbstractBundle;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
 use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Component\Webhook\Server\TransportInterface;
 
@@ -273,6 +275,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->arg('$allowPrivateNetworks', $config['allow_private_networks'])
             ->arg('$allowPlainHttp', $config['allow_plain_http'])
             ->arg('$allowLocalhost', $config['allow_localhost'])
+            ->arg('$logger', new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE))
             ->public();
 
         if (true === $config['webhook_transport']) {
@@ -312,7 +315,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             $store = KeyRingSigningKeys::class;
         } elseif (\is_string($config['signing_key_secret'])) {
             $services->set(SymfonySecretSigningKeys::class)
-                ->args([new Reference('secrets.vault'), $config['signing_key_secret']]);
+                ->args([new Reference('secrets.vault'), $config['signing_key_secret'], new Reference('secrets.local_vault', ContainerInterface::NULL_ON_INVALID_REFERENCE)]);
             $store = SymfonySecretSigningKeys::class;
         } elseif (\is_string($config['signing_key_source'])) {
             $store = $config['signing_key_source'];
@@ -379,7 +382,8 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
     /**
      * The Webhook component's own services, decorated rather than replaced: its signer gives way to the bundle's, and
      * its transport, closest to the HTTP client, refuses the URLs `WebhookSender` refuses; the component's recording
-     * of the deliveries for tests stays outside, so that a test sees every webhook sent. The private networks are the
+     * of the deliveries for tests stays outside, so that a test sees every webhook sent. With Messenger, its message
+     * handler hands the retries the `Retry-After` of a receiver. The private networks are the
      * component's own guard, enabled by {@see self::prependExtension()}.
      *
      * @param array<array-key, mixed> $config
@@ -394,6 +398,14 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->tag('container.decoration_order', ['within' => 'webhook.transport.traceable'])
             ->args([new Reference('.inner')])
             ->arg('$allowPlainHttp', $config['allow_plain_http'])
-            ->arg('$allowLocalhost', $config['allow_localhost']);
+            ->arg('$allowLocalhost', $config['allow_localhost'])
+            ->arg('$clock', $clock)
+            ->arg('$logger', new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE));
+
+        if (class_exists(RecoverableMessageHandlingException::class)) {
+            $services->set(RetryAfterSendWebhookHandler::class)
+                ->decorate('webhook.messenger.send_handler')
+                ->args([new Reference('.inner')]);
+        }
     }
 }

@@ -13,6 +13,7 @@ use Phil\StandardWebhooksBundle\Infrastructure\Keys\SymfonySecretSigningKeys;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Bundle\FrameworkBundle\Secrets\DotenvVault;
 use Symfony\Bundle\FrameworkBundle\Secrets\SodiumVault;
 
 /**
@@ -66,6 +67,24 @@ final class SymfonySecretSigningKeysTest extends TestCase
         $this->vault->seal('WEBHOOK_SIGNING_KEYS', $rotated->toString().' '.$first->toString());
 
         self::assertSame([$rotated->toString(), [$first->toString()]], $this->encoded($keys->signingKeys()));
+    }
+
+    public function testTheLocalVaultComesFirst(): void
+    {
+        $shared = HmacSecret::generate();
+        $local = HmacSecret::generate();
+        $this->vault->seal('WEBHOOK_SIGNING_KEYS', $shared->toString());
+        $keys = new SymfonySecretSigningKeys($this->vault, 'WEBHOOK_SIGNING_KEYS', new DotenvVault($this->directory.'/.env.test.local'));
+
+        self::assertSame([$shared->toString(), []], $this->encoded($keys->signingKeys()), 'A secret the local vault does not hold comes from the encrypted one.');
+
+        $_ENV['WEBHOOK_SIGNING_KEYS'] = $local->toString();
+
+        try {
+            self::assertSame([$local->toString(), []], $this->encoded($keys->signingKeys()));
+        } finally {
+            unset($_ENV['WEBHOOK_SIGNING_KEYS']);
+        }
     }
 
     public function testASecretTheVaultCannotRevealIsAnUnavailableStore(): void

@@ -12,6 +12,7 @@ try {
     $id = $sender->send('https://shop.example/webhooks', $body);
 } catch (DeliveryFailed $failed) {
     // $failed->id: retry later with it; $failed->status: the answer, null when there was none
+    // $failed->retryable: whether to retry; $failed->retryAfter: the seconds to wait first, null when not asked
 }
 ```
 
@@ -24,9 +25,23 @@ try {
 
 It returns the delivery's id; it throws `DeliveryFailed` when the receiver answers outside `2xx`, does not answer, or
 has a URL the sender refuses, or when the store of the signing keys fails past their grace. `DeliveryFailed::$retryable`
-says which: a `4xx` or a refused URL is permanent, the same delivery fails the same way; a `5xx`, no answer or
-unavailable keys are worth retrying, with the same id, on the application's schedule — a Messenger retry strategy, an
-outbox and a scheduler —, within the receiver's deduplication window.
+says which: a `4xx` other than `408` and `429`, or a refused URL, is permanent, the same delivery fails the same way; a
+`408`, a `429`, a `5xx`, no answer or unavailable keys are worth retrying, with the same id, on the application's
+schedule — a Messenger retry strategy, an outbox and a scheduler —, within the receiver's deduplication window.
+
+### The wait a receiver asks for
+
+A receiver that limits its rate, or is down for a while, may say when to come back with `Retry-After`, as a number of
+seconds or an HTTP date. `DeliveryFailed::$retryAfter` gives it in seconds for an answer worth retrying: do not retry
+sooner. It is null when the header is absent or unreadable, or asks for no wait, and a day at most, so that a receiver
+cannot park its deliveries in a queue for years.
+
+```php
+$delay = max($schedule->delay($attempt), $failed->retryAfter ?? 0);
+```
+
+Each wait is logged as a `notice` on the `logger` service, when the application has one, with the delivery's id, the
+status and the seconds; neither the receiver's URL nor the header as it was received is.
 
 A receiver's URL often holds the receiver's own secret, in its path or its query, and the HTTP client writes the URL
 into its transport errors. The message of a `DeliveryFailed` therefore shows each URL as `Phil\Url\ShownAddress` does,
@@ -113,6 +128,10 @@ The component's own services are decorated, not replaced:
   `WebhookSender` refuses, under the same `allow_plain_http` and `allow_localhost`, and fails with the same
   `DeliveryFailed`: an answer outside `2xx` gives its status, no answer the transport error with each URL cut to its
   origin;
+- with `symfony/messenger` installed, its `webhook.messenger.send_handler` is wrapped in `RetryAfterSendWebhookHandler`:
+  when the receiver asks for [a wait](#the-wait-a-receiver-asks-for), the retry of the message is delayed by it, in place
+  of the delay of the retry strategy, whose `max_retries` still bounds the attempts. The handler then fails with
+  Messenger's `RecoverableMessageHandlingException`, whose previous exception is the `DeliveryFailed`;
 - unless `allow_private_networks: true`, the component's own guard is enabled, `webhook.no_private_network.enabled:
   true`: its `webhook.http_client` wraps the HTTP client of the transport in `NoPrivateNetworkHttpClient`, which refuses
   a host that resolves to a loopback, private, link-local or reserved address before anything is sent, a
@@ -147,7 +166,7 @@ The component records each delivery for tests before the guard sees it, so that 
 | Needs | `symfony/http-client` | `symfony/webhook`, `webhook_transport: true` |
 | Input | The exact bytes to sign and send | A `RemoteEvent`, serialized to JSON by the component |
 | Delivery id | Generated, or the first attempt's for a retry | The event's id |
-| Retries | The application's schedule, from `DeliveryFailed::$retryable` | Messenger's retry strategy for `SendWebhookMessage` |
+| Retries | The application's schedule, from `DeliveryFailed::$retryable` and `$retryAfter` | Messenger's retry strategy for `SendWebhookMessage`, its delay replaced by the wait the receiver asks for |
 | Test assertions | The HTTP client's | `WebhookAssertionsTrait` |
 
 Use `WebhookSender` when the application builds the body itself, needs other headers, or retries on a schedule of

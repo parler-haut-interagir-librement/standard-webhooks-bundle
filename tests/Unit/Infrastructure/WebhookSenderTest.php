@@ -25,6 +25,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
 use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -81,7 +82,7 @@ final class WebhookSenderTest extends TestCase
 
     public function testAnAnswerOutsideTwoHundredsIsAFailure(): void
     {
-        foreach ([199 => false, 200 => true, 299 => true, 300 => false, 500 => false] as $status => $acknowledged) {
+        foreach ([199 => false, 200 => true, 299 => true, 300 => false, 404 => false, 407 => false, 408 => false, 409 => false, 428 => false, 429 => false, 499 => false, 500 => false, 503 => false] as $status => $acknowledged) {
             $sender = new WebhookSender(new MockHttpClient(new MockResponse('', ['http_code' => $status])), new Signer(), new SigningKeys(HmacSecret::generate()), new NativeClock(), allowPrivateNetworks: true);
 
             try {
@@ -89,11 +90,27 @@ final class WebhookSenderTest extends TestCase
                 self::assertTrue($acknowledged, (string) $status);
             } catch (DeliveryFailed $deliveryFailed) {
                 self::assertFalse($acknowledged, (string) $status);
-                self::assertSame([$status, 'msg_1', \sprintf('The webhook msg_1 was answered %d.', $status), null, $status >= 500], [$deliveryFailed->status, $deliveryFailed->id->value, $deliveryFailed->getMessage(), $deliveryFailed->getPrevious(), $deliveryFailed->retryable]);
+                self::assertSame([$status, 'msg_1', \sprintf('The webhook msg_1 was answered %d.', $status), null, \in_array($status, [408, 429, 500, 503], true)], [$deliveryFailed->status, $deliveryFailed->id->value, $deliveryFailed->getMessage(), $deliveryFailed->getPrevious(), $deliveryFailed->retryable]);
+                self::assertNull($deliveryFailed->retryAfter);
                 self::assertSame(0, $deliveryFailed->getCode());
                 self::assertInstanceOf(WebhookException::class, $deliveryFailed);
             }
         }
+    }
+
+    public function testTheWaitAReceiverAsksForIsGivenAndLogged(): void
+    {
+        $logger = new BufferingLogger();
+        $client = new MockHttpClient(new MockResponse('', ['http_code' => 429, 'response_headers' => ['Retry-After' => 'Tue, 03 Nov 2026 12:02:00 GMT']]));
+
+        try {
+            new WebhookSender($client, new Signer(), new SigningKeys(HmacSecret::generate()), $this->clock(new DateTimeImmutable('2026-11-03 12:00 UTC')), allowPrivateNetworks: true, logger: $logger)->send('https://hooks.example/hook?token=s3cr3t', self::BODY, WebhookId::fromString('msg_1'));
+            self::fail('A 429 was acknowledged.');
+        } catch (DeliveryFailed $deliveryFailed) {
+            self::assertSame([429, true, 120], [$deliveryFailed->status, $deliveryFailed->retryable, $deliveryFailed->retryAfter]);
+        }
+
+        self::assertSame([['notice', 'The webhook {id} was answered {status}: its receiver asks to retry after {retry_after} seconds.', ['id' => 'msg_1', 'status' => 429, 'retry_after' => 120]]], $logger->cleanLogs());
     }
 
     public function testARedirectIsNotFollowed(): void

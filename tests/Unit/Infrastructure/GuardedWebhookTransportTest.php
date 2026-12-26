@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -133,15 +134,28 @@ final class GuardedWebhookTransportTest extends TestCase
 
     public function testAnAnswerOutsideTwoHundredsIsAFailure(): void
     {
-        foreach ([200 => false, 299 => false, 302 => true, 404 => true, 500 => true] as $status => $fails) {
+        foreach ([200 => false, 299 => false, 302 => true, 404 => true, 408 => true, 429 => true, 500 => true] as $status => $fails) {
             try {
                 new GuardedWebhookTransport($this->transport(new MockHttpClient(new MockResponse('', ['http_code' => $status, 'redirect_url' => 'https://hooks.example/elsewhere']))))->send(new Subscriber('https://hooks.example/hook?token=s3cr3t', self::SECRET), $this->event());
                 self::assertFalse($fails, (string) $status);
             } catch (DeliveryFailed $deliveryFailed) {
                 self::assertTrue($fails, (string) $status);
-                self::assertSame([$status, 'msg_1', \sprintf('The webhook msg_1 was answered %d.', $status), $status >= 500, null], [$deliveryFailed->status, $deliveryFailed->id->value, $deliveryFailed->getMessage(), $deliveryFailed->retryable, $deliveryFailed->getPrevious()]);
+                self::assertSame([$status, 'msg_1', \sprintf('The webhook msg_1 was answered %d.', $status), \in_array($status, [408, 429, 500], true), null], [$deliveryFailed->status, $deliveryFailed->id->value, $deliveryFailed->getMessage(), $deliveryFailed->retryable, $deliveryFailed->getPrevious()]);
             }
         }
+    }
+
+    public function testTheWaitAReceiverAsksForIsGivenAndLogged(): void
+    {
+        $logger = new BufferingLogger();
+        $answer = static fn (string $retryAfter): MockHttpClient => new MockHttpClient(new MockResponse('', ['http_code' => 503, 'response_headers' => ['Retry-After' => $retryAfter]]));
+        $date = 'Tue, 03 Nov 2026 12:02:00 GMT';
+        $clock = new MockClock('2026-11-03 12:00 UTC');
+
+        self::assertSame(120, $this->failure(new GuardedWebhookTransport($this->transport($answer($date)), clock: $clock, logger: $logger))->retryAfter);
+        self::assertSame([['notice', 'The webhook {id} was answered {status}: its receiver asks to retry after {retry_after} seconds.', ['id' => 'msg_1', 'status' => 503, 'retry_after' => 120]]], $logger->cleanLogs());
+        self::assertSame(60, $this->failure(new GuardedWebhookTransport($this->transport($answer('60'))))->retryAfter);
+        self::assertNull($this->failure(new GuardedWebhookTransport($this->transport($answer($date))))->retryAfter, 'A date is counted from the clock.');
     }
 
     /**
@@ -170,6 +184,17 @@ final class GuardedWebhookTransportTest extends TestCase
         } catch (InvalidWebhookValue) {
             self::assertSame(0, $client->getRequestsCount());
         }
+    }
+
+    private function failure(GuardedWebhookTransport $transport): DeliveryFailed
+    {
+        try {
+            $transport->send(new Subscriber('https://hooks.example/hook', self::SECRET), $this->event());
+        } catch (DeliveryFailed $deliveryFailed) {
+            return $deliveryFailed;
+        }
+
+        self::fail('The delivery was acknowledged.');
     }
 
     private function transport(MockHttpClient $client): Transport

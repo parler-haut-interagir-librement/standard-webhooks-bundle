@@ -6,10 +6,11 @@
 | `SigningKeys` | The current key and the others, none configured, no key in a stack trace, their own source |
 | `CachedSigningKeySource` | The source asked once per lifetime, five minutes by default, a failure not remembered, a lifetime of one second at least |
 | `VerifiedWebhookResolver` | The verified argument, other arguments left alone, `400` and `401` with the reason |
-| `WebhookSender`, `DeliveryFailed` | Headers, signatures by every key, a retry's id, the `2xx` bounds, no answer, no client |
+| `WebhookSender`, `DeliveryFailed` | Headers, signatures by every key, a retry's id, the `2xx` bounds, no answer, no client; `408` and `429` retryable, each form of `Retry-After`, bounded and logged |
 | `DbalProcessedWebhooks`, `ProcessedWebhookTable`, the schema listener | Claims once in UTC, purges, each platform's insert, the table on its own connection, the binary collation on MySQL and MariaDB |
 | `StandardWebhooksRequestSigner` | Signatures by every key, the event's id, the signature headers replaced in any case, a subscriber's own secret refused unrepeated, no body, no key |
 | `GuardedWebhookTransport` | The canonical URL, each refused URL before any request, the `2xx` bounds, no answer without the receiver's secret; a private target refused by the component's guard, which the application's own replaces |
+| `RetryAfterSendWebhookHandler` | A worker's retry delayed by the wait asked for, by the strategy without one, and never past `max_retries` |
 | `GenerateKeyCommand` | Both schemes, another refused |
 | `ProcessedRetention` | A week by default, twice the tolerance as the shortest, each part of a duration, a duration that is not one quoted bounded |
 | `PurgeProcessedWebhooksHandler`, `ProcessedWebhooksSchedule` | An id of 8 days forgotten and one of an hour kept, of any receiver; the purge sent once a day; the schedule stateful by default, the application's options over it |

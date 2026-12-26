@@ -21,11 +21,13 @@
     "homepage": "https://ph-il.ca",
     "require": {
         "php": ">=8.5",
+        "ext-ctype": "*",
         "ext-mbstring": "*",
         "ext-sodium": "*",
         "phil/standard-webhooks": "^0.1@dev || ^0.2@dev",
         "phil/url": "^0.2@dev || ^0.3@dev",
         "psr/clock": "^1.0",
+        "psr/log": "^3.0",
         "symfony/config": "^8.2",
         "symfony/dependency-injection": "^8.2",
         "symfony/http-foundation": "^8.2.2",
@@ -35,24 +37,27 @@
         "doctrine/dbal": "^4.6",
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/orm": "^3.8",
-        "phil/rate-limit-bundle": "^0.3@dev",
-        "phil/secrets-rotation": "^0.1@dev",
-        "phil/secrets-rotation-bundle": "^0.1@dev",
+        "phil/rate-limit-bundle": "^0.3.3@dev || ^0.4@dev",
+        "phil/secrets-rotation": "^0.2@dev",
+        "phil/secrets-rotation-bundle": "^0.2@dev",
         "phpunit/phpunit": "^13.4",
-        "psr/log": "^3.0",
         "roave/security-advisories": "dev-latest",
         "symfony/clock": "^8.2",
         "symfony/console": "^8.2",
+        "symfony/error-handler": "^8.2.2",
         "symfony/event-dispatcher": "^8.2",
         "symfony/framework-bundle": "^8.2",
         "symfony/http-client": "^8.2.2",
         "symfony/http-client-contracts": "^3.8",
+        "symfony/messenger": "^8.2",
         "symfony/remote-event": "^8.2",
         "symfony/routing": "^8.2.2",
         "symfony/scheduler": "^8.2",
         "symfony/webhook": "^8.2.2"
     },
     "conflict": {
+        "phil/secrets-rotation": "<0.2",
+        "phil/secrets-rotation-bundle": "<0.2",
         "symfony/http-client": "<8.2.2",
         "symfony/webhook": "<8.2.2"
     },
@@ -63,6 +68,7 @@
         "symfony/console": "For phil:standard-webhooks:generate-key",
         "symfony/framework-bundle": "To sign with the keys of a secret of Symfony's vault, with signing_key_secret",
         "symfony/http-client": "To send webhooks with WebhookSender",
+        "symfony/messenger": "To retry the deliveries of webhook.transport after the wait their receivers ask for",
         "symfony/scheduler": "To forget the processed ids after processed_retention, on the daily schedule phil_standard_webhooks",
         "symfony/webhook": "To sign the deliveries of webhook.transport, with webhook_transport"
     },
@@ -80,7 +86,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.7.x-dev"
+            "dev-main": "0.8.x-dev"
         }
     }
 }

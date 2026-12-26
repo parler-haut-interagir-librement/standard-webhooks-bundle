@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=032733f3f1a1bbbe0949b024ab30d8aba5e7ea6dfb8225fa980e332c94d6f687 -->
+<!-- phil-dev source-sha256=18eae0b224963f2df80808a0ca978255a6d0701a17fcf7ba7576aee40b637836 -->
 # Configuration
 
 ```yaml
@@ -108,7 +108,7 @@ l'application.
 | `Phil\StandardWebhooksBundle\Application\SigningKeys` | Les clés de signature configurées |
 | `Phil\StandardWebhooksBundle\Application\SigningKeySource` | Un alias de `SigningKeys`, ou de `CachedSigningKeySource` avec `signing_key_source`, `signing_key_secret` ou `signing_key_ring` ; ce avec quoi les expéditeurs signent |
 | `Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource` | Avec `signing_key_source`, `signing_key_secret` ou `signing_key_ring` ; le magasin, interrogé une fois par `signing_key_lifetime`, ses dernières clés le remplaçant `signing_key_grace` secondes de plus |
-| `Phil\StandardWebhooksBundle\Infrastructure\Keys\SymfonySecretSigningKeys` | Avec `signing_key_secret` ; le secret, révélé par `secrets.vault` |
+| `Phil\StandardWebhooksBundle\Infrastructure\Keys\SymfonySecretSigningKeys` | Avec `signing_key_secret` ; le secret, révélé par `secrets.local_vault`, sinon par `secrets.vault` |
 | `Phil\StandardWebhooksBundle\Infrastructure\Keys\KeyRingSigningKeys` | Avec `signing_key_ring` ; l'anneau, lu par `KeyRings` de phil/secrets-rotation-bundle |
 | `Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender` | Public ; sur le service `http_client` |
 | `Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner` | Avec `webhook_transport: true` ; décore `webhook.signer` |
@@ -203,10 +203,10 @@ Le bundle révèle le secret depuis `secrets.vault`, le coffre chiffré de l'env
 `signing_key_lifetime`, plutôt que par `%env()%`, qu'un conteneur résout une fois par processus : un travailleur voit
 une nouvelle valeur du secret sans redémarrer. La clé courante vient en premier ; les autres signent à côté pendant
 une rotation. Un secret absent, indéchiffrable ou sans clé est un magasin indisponible, couvert par le délai de grâce ;
-une clé mal formée est refusée. Le coffre local de `secrets:set --local` et les vraies variables d'environnement ne
-remplacent pas le secret : en développement, utilisez `signing_keys`. Un gestionnaire de secrets — Vault, AWS Secrets
-Manager — demande toujours une `signing_key_source` propre à l'application.
-
+une clé mal formée est refusée. Comme pour tout secret de Symfony, le coffre local, `secrets.local_vault`, passe en
+premier : une valeur posée par `secrets:set --local`, ou par une variable d'environnement de ce nom, remplace le secret
+sur cette machine ; celle-là est lue une fois par processus. Un gestionnaire de secrets — Vault, AWS Secrets Manager —
+demande toujours une `signing_key_source` propre à l'application.
 
 ### Des clés de signature dans un anneau de phil/secrets-rotation-bundle
 

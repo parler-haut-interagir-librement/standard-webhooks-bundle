@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=9308b5ed44a99e1b10189ee35402d745df3cb7bf8a3853a5c1558919b6768172 -->
+<!-- phil-dev source-sha256=0ca7a138eb60382efdd3115c1f5dbbd8a45ac1de170929739350ddba4d540021 -->
 # Installation
 
 | Prérequis | Contrainte | Pourquoi |
@@ -8,10 +8,12 @@
 | `symfony/dependency-injection`, `symfony/config` | `^8.2` | La classe du bundle et sa configuration |
 | `symfony/http-foundation`, `symfony/http-kernel` | `^8.2` | L'argument de contrôleur `VerifiedWebhook` |
 | `psr/clock` | `^1.0` | L'heure à laquelle une livraison est vérifiée et signée ; le service `clock` du conteneur, que FrameworkBundle enregistre dès que `symfony/clock` est installé |
+| `psr/log` | `^3.0` | Le journal des attentes que demandent les récepteurs ; le noyau HTTP de Symfony l'apporte |
 | `symfony/http-client` | facultatif | `WebhookSender` |
 | `doctrine/dbal`, `doctrine/orm`, DoctrineBundle | facultatif | Les identifiants traités dans une table |
 | `symfony/console` | facultatif | `phil:standard-webhooks:generate-key` |
 | `symfony/webhook` | facultatif | Les livraisons de `webhook.transport` signées par le bundle, avec `webhook_transport: true` |
+| `symfony/messenger` | facultatif | Les nouvelles tentatives de `webhook.transport` retardées de l'attente que demande un récepteur |
 
 ```bash
 composer require phil/standard-webhooks-bundle

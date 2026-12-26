@@ -104,7 +104,7 @@ The command prints the keys once and keeps nothing: put the secret in the applic
 | `Phil\StandardWebhooksBundle\Application\SigningKeys` | The configured signing keys |
 | `Phil\StandardWebhooksBundle\Application\SigningKeySource` | An alias of `SigningKeys`, or of `CachedSigningKeySource` with `signing_key_source`, `signing_key_secret` or `signing_key_ring`; what the senders sign with |
 | `Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource` | With `signing_key_source`, `signing_key_secret` or `signing_key_ring`; the store, asked once per `signing_key_lifetime`, its last keys standing in for it `signing_key_grace` seconds more |
-| `Phil\StandardWebhooksBundle\Infrastructure\Keys\SymfonySecretSigningKeys` | With `signing_key_secret`; the secret, revealed by `secrets.vault` |
+| `Phil\StandardWebhooksBundle\Infrastructure\Keys\SymfonySecretSigningKeys` | With `signing_key_secret`; the secret, revealed by `secrets.local_vault`, else by `secrets.vault` |
 | `Phil\StandardWebhooksBundle\Infrastructure\Keys\KeyRingSigningKeys` | With `signing_key_ring`; the ring, read through `KeyRings` of phil/secrets-rotation-bundle |
 | `Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender` | Public; over the `http_client` service |
 | `Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner` | With `webhook_transport: true`; decorates `webhook.signer` |
@@ -195,9 +195,10 @@ The bundle reveals the secret from `secrets.vault`, the encrypted vault of the e
 `signing_key_lifetime`, rather than through `%env()%`, which a container resolves once per process: a worker sees a
 new value of the secret without a restart. The current key comes first; the others sign beside it during a rotation.
 A secret that is missing, cannot be decrypted or holds no key is an unavailable store, covered by the grace; a
-malformed key is refused. The local vault of `secrets:set --local` and real environment variables do not override
-the secret: in development, use `signing_keys`. A secrets manager — Vault, AWS Secrets Manager — still takes a
-`signing_key_source` of the application's own.
+malformed key is refused. As for every secret of Symfony, the local vault, `secrets.local_vault`, comes first: a value
+set by `secrets:set --local`, or by an environment variable of that name, replaces the secret on that machine; that one
+is read once per process. A secrets manager — Vault, AWS Secrets Manager — still takes a `signing_key_source` of the
+application's own.
 
 ### Signing keys from a key ring of phil/secrets-rotation-bundle
 

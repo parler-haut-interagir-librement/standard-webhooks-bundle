@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=788140619a2caabb2c43e455c16ddb68145bd827d282c34b8e2809a449641def -->
+<!-- phil-dev source-sha256=0cf07c34c56c42993634e92cf8b76fdbb9ec44e6125dff1ad5d9b6cf9c0fb029 -->
 # Tests
 
 | Domaine | Ce qui est couvert |
@@ -7,10 +7,11 @@
 | `SigningKeys` | La clé courante et les autres, aucune configurée, aucune clé dans une trace de pile, leur propre source |
 | `CachedSigningKeySource` | La source interrogée une fois par durée de vie, cinq minutes par défaut, un échec non retenu, une durée de vie d'au moins une seconde |
 | `VerifiedWebhookResolver` | L'argument vérifié, les autres arguments laissés tranquilles, `400` et `401` avec la raison |
-| `WebhookSender`, `DeliveryFailed` | Les en-têtes, les signatures par chaque clé, l'identifiant d'une nouvelle tentative, les bornes de `2xx`, aucune réponse, aucun client |
+| `WebhookSender`, `DeliveryFailed` | Les en-têtes, les signatures par chaque clé, l'identifiant d'une nouvelle tentative, les bornes de `2xx`, aucune réponse, aucun client ; `408` et `429` réessayables, chaque forme de `Retry-After`, bornée et journalisée |
 | `DbalProcessedWebhooks`, `ProcessedWebhookTable`, l'écouteur de schéma | Une revendication unique en UTC, les purges, l'insertion propre à chaque plateforme, la table sur sa propre connexion, la collation binaire sur MySQL et MariaDB |
 | `StandardWebhooksRequestSigner` | Les signatures par chaque clé, l'identifiant de l'événement, les en-têtes de signature remplacés quelle que soit la casse, le secret propre d'un abonné refusé sans être répété, aucun corps, aucune clé |
 | `GuardedWebhookTransport` | L'URL canonique, chaque URL refusée avant toute requête, les bornes de `2xx`, aucune réponse sans le secret du récepteur ; une cible privée refusée par la protection du composant, que celle de l'application remplace |
+| `RetryAfterSendWebhookHandler` | La nouvelle tentative d'un travailleur retardée de l'attente demandée, par la stratégie quand il n'y en a pas, et jamais au-delà de `max_retries` |
 | `GenerateKeyCommand` | Les deux schémas, un autre refusé |
 | `ProcessedRetention` | Une semaine par défaut, deux fois la tolérance au plus court, chaque partie d'une durée, une durée qui n'en est pas une citée de façon bornée |
 | `PurgeProcessedWebhooksHandler`, `ProcessedWebhooksSchedule` | Un identifiant de 8 jours oublié et un d'une heure gardé, de tout récepteur ; la purge envoyée une fois par jour ; la planification avec état par défaut, les options de l'application par-dessus |

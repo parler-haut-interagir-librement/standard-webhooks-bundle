@@ -13,7 +13,8 @@ use Throwable;
 /**
  * A delivery the receiver did not acknowledge: an answer outside `2xx`, none, a URL the sender refused to send to, or
  * signing keys the store could not give. `retryable` says whether retrying it later, with the same id, can succeed:
- * after a `5xx`, no answer or unavailable keys, not after a `4xx` or a refused URL.
+ * after a `408`, a `429`, a `5xx`, no answer or unavailable keys, not after another `4xx` or a refused URL.
+ * `retryAfter` is the wait the receiver asked for with `Retry-After`, in seconds, not to be shortened.
  *
  * The message is for the sender's operators: it names the status, or the transport error, which a URL given by a
  * third party must not get back — relayed whole, it would tell that party what answers inside the network. A
@@ -24,6 +25,9 @@ use Throwable;
  */
 final class DeliveryFailed extends RuntimeException implements WebhookException
 {
+    /** Request Timeout and Too Many Requests: the receiver did not refuse the delivery itself. */
+    private const array RETRYABLE_CLIENT_ERRORS = [408, 429];
+
     private function __construct(
         public readonly WebhookId $id,
         public readonly ?int $status,
@@ -35,13 +39,22 @@ final class DeliveryFailed extends RuntimeException implements WebhookException
          * @var class-string<Throwable>|null
          */
         public readonly ?string $cause = null,
+        /**
+         * The seconds the receiver asks to wait before a retry, a day at most; null when it asks for none.
+         */
+        public readonly ?int $retryAfter = null,
     ) {
         parent::__construct($message);
     }
 
-    public static function answered(WebhookId $id, int $status): self
+    /**
+     * @param int|null $retryAfter the seconds of the answer's `Retry-After`, kept when the failure is retryable
+     */
+    public static function answered(WebhookId $id, int $status, ?int $retryAfter = null): self
     {
-        return new self($id, $status, $status >= 500, \sprintf('The webhook %s was answered %d.', $id->value, $status));
+        $retryable = $status >= 500 || \in_array($status, self::RETRYABLE_CLIENT_ERRORS, true);
+
+        return new self($id, $status, $retryable, \sprintf('The webhook %s was answered %d.', $id->value, $status), retryAfter: $retryable ? $retryAfter : null);
     }
 
     public static function unanswered(WebhookId $id, Throwable $previous): self

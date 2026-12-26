@@ -29,6 +29,7 @@ use Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource;
 use Phil\StandardWebhooksBundle\Infrastructure\Keys\KeyRingSigningKeys;
 use Phil\StandardWebhooksBundle\Infrastructure\Keys\SymfonySecretSigningKeys;
 use Phil\StandardWebhooksBundle\Infrastructure\Messenger\PurgeProcessedWebhooksHandler;
+use Phil\StandardWebhooksBundle\Infrastructure\Messenger\RetryAfterSendWebhookHandler;
 use Phil\StandardWebhooksBundle\Infrastructure\Scheduler\ProcessedWebhooksSchedule;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
@@ -64,7 +65,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         $clock = new Reference('clock');
         self::assertEquals([new ServiceClosureArgument(new Reference(WebhookReceiver::class)), $clock, 4096, new Reference(AbuseReporter::class, ContainerInterface::NULL_ON_INVALID_REFERENCE)], $container->getDefinition(VerifiedWebhookResolver::class)->getArguments());
         self::assertSame([['name' => 'phil_standard_webhooks', 'before' => ['argument_resolver.request_attribute', 'doctrine.orm.entity_value_resolver']]], $container->getDefinition(VerifiedWebhookResolver::class)->getTag('controller.argument_value_resolver'));
-        self::assertEquals([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Signer::class), new Reference(SigningKeySource::class), $clock, '$allowPrivateNetworks' => true, '$allowPlainHttp' => true, '$allowLocalhost' => true], $container->getDefinition(WebhookSender::class)->getArguments());
+        self::assertEquals([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Signer::class), new Reference(SigningKeySource::class), $clock, '$allowPrivateNetworks' => true, '$allowPlainHttp' => true, '$allowLocalhost' => true, '$logger' => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE)], $container->getDefinition(WebhookSender::class)->getArguments());
         self::assertTrue($container->getDefinition(WebhookSender::class)->isPublic());
         self::assertTrue($container->getDefinition(GenerateKeyCommand::class)->hasTag('console.command'));
 
@@ -186,7 +187,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
 
         self::assertSame(CachedSigningKeySource::class, (string) $container->getAlias(SigningKeySource::class));
         self::assertEquals([new Reference(SymfonySecretSigningKeys::class), new Reference('clock'), 60, 120], $container->getDefinition(CachedSigningKeySource::class)->getArguments());
-        self::assertEquals([new Reference('secrets.vault'), 'WEBHOOK_SIGNING_KEYS'], $container->getDefinition(SymfonySecretSigningKeys::class)->getArguments());
+        self::assertEquals([new Reference('secrets.vault'), 'WEBHOOK_SIGNING_KEYS', new Reference('secrets.local_vault', ContainerInterface::NULL_ON_INVALID_REFERENCE)], $container->getDefinition(SymfonySecretSigningKeys::class)->getArguments());
     }
 
     public function testAKeyRingOfSecretsRotationGivesTheSigningKeys(): void
@@ -262,6 +263,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
 
         self::assertFalse($container->hasDefinition(StandardWebhooksRequestSigner::class));
         self::assertFalse($container->hasDefinition(GuardedWebhookTransport::class));
+        self::assertFalse($container->hasDefinition(RetryAfterSendWebhookHandler::class));
     }
 
     public function testTheWebhookTransportDecoratesTheComponentsServices(): void
@@ -272,13 +274,18 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertSame(['webhook.signer', null, 0], $signer->getDecoratedService());
         self::assertEquals([new Reference(Signer::class), new Reference(SigningKeySource::class), new Reference('clock')], $signer->getArguments());
 
+        $logger = new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE);
         $transport = $container->getDefinition(GuardedWebhookTransport::class);
         self::assertSame(['webhook.transport', null, 0], $transport->getDecoratedService());
         self::assertSame([['within' => 'webhook.transport.traceable']], $transport->getTag('container.decoration_order'));
-        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => true, '$allowLocalhost' => true], $transport->getArguments());
+        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => true, '$allowLocalhost' => true, '$clock' => new Reference('clock'), '$logger' => $logger], $transport->getArguments());
+
+        $handler = $container->getDefinition(RetryAfterSendWebhookHandler::class);
+        self::assertSame(['webhook.messenger.send_handler', null, 0], $handler->getDecoratedService());
+        self::assertEquals([new Reference('.inner')], $handler->getArguments());
 
         $open = $this->load([['webhook_transport' => true, 'allow_private_networks' => true]]);
-        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => false, '$allowLocalhost' => false], $open->getDefinition(GuardedWebhookTransport::class)->getArguments());
+        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => false, '$allowLocalhost' => false, '$clock' => new Reference('clock'), '$logger' => $logger], $open->getDefinition(GuardedWebhookTransport::class)->getArguments());
     }
 
     /**

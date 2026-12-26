@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=873096af6551d4643bf5b30340718e2a774c81a6d00bc512d3708ad07628628e -->
+<!-- phil-dev source-sha256=4192ef282fddccc134a0d2f787709dfbfe8cae0a7d58560d8ad05593b24b143a -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,37 @@
 Tous les changements notables de `phil/standard-webhooks-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.8.0-alpha - 2026-12-26
+
+### Ajouté
+
+- `DeliveryFailed::$retryAfter` : les secondes que le récepteur demande d'attendre par `Retry-After`, un nombre ou une
+  date HTTP, pour une réponse qui vaut une nouvelle tentative ; un jour au plus, `null` quand il n'en demande pas.
+  `WebhookSender` et `webhook.transport` la journalisent.
+- Avec `webhook_transport: true` et `symfony/messenger` installé, la nouvelle tentative d'un `SendWebhookMessage`
+  attend aussi longtemps que le récepteur le demande, au lieu du délai de la stratégie de nouvelles tentatives, dont
+  `max_retries` s'applique toujours. L'échec est alors une `RecoverableMessageHandlingException`, dont l'exception
+  précédente est la `DeliveryFailed`.
+
+### Modifié
+
+- `signing_key_ring` exige `phil/secrets-rotation-bundle` 0.2, qui ne laisse plus signer des clés qui ont fui quand une
+  compromission échoue à mi-chemin ; les versions antérieures sont refusées.
+- Requiert `psr/log`, que `symfony/http-kernel` apporte déjà, et `ext-ctype`, que PHP active par défaut.
+- Les dépendances de développement acceptent `phil/rate-limit-bundle` 0.4, la version mineure qu'ouvre sa branche
+  principale, ainsi que 0.3.3.
+- Les dépendances de développement prennent `phil/secrets-rotation` 0.2, la version mineure qu'ouvre sa branche
+  principale, et aucune plus ancienne.
+
+### Corrigé
+
+- Une `DeliveryFailed` pour une réponse `408` ou `429` est `retryable` : elle passait pour un refus permanent, et un
+  récepteur qui limite son débit perdait la livraison.
+- `signing_key_secret` lit le coffre local, `secrets.local_vault`, avant le coffre chiffré, comme Symfony le fait pour ses
+  secrets : une clé posée par `secrets:set --local`, ou par l'environnement, était ignorée, et une machine de
+  développement signait avec la clé partagée. La variable d'environnement de ce nom, quand un serveur en a une, remplace
+  maintenant le secret.
 
 ## 0.7.1-alpha - 2026-12-22
 

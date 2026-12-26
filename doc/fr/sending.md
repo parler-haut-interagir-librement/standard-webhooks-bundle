@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=2a0502875506f6dd8f34b02fc48945b5b699069e6ff2f6e0c65989459919bca2 -->
+<!-- phil-dev source-sha256=0e18d6dfeb430535c9e6cf88ede50785426f86880f835accddd9a3d62a61d0e3 -->
 # Envoi
 
 `WebhookSender::send()` fait une tentative d'une livraison : le corps, signé avec les clés de signature configurées à
@@ -13,6 +13,7 @@ try {
     $id = $sender->send('https://shop.example/webhooks', $body);
 } catch (DeliveryFailed $failed) {
     // $failed->id: retry later with it; $failed->status: the answer, null when there was none
+    // $failed->retryable: whether to retry; $failed->retryAfter: the seconds to wait first, null when not asked
 }
 ```
 
@@ -25,10 +26,27 @@ try {
 
 Il retourne l'identifiant de la livraison ; il lance `DeliveryFailed` quand le récepteur répond hors de `2xx`, ne répond
 pas, ou a une URL que l'expéditeur refuse, ou quand le magasin des clés de signature échoue au-delà de leur délai de
-grâce. `DeliveryFailed::$retryable` dit lequel. Un `4xx` ou une URL refusée est permanent : la même livraison échoue de
-la même façon. Un `5xx`, une absence de réponse ou des clés indisponibles valent une nouvelle tentative, avec le même
-identifiant, selon le calendrier de l'application — une stratégie de nouvelles tentatives de Messenger, une boîte
-d'envoi et un planificateur —, dans la fenêtre de déduplication du récepteur.
+grâce. `DeliveryFailed::$retryable` dit lequel. Un `4xx` autre que `408` et `429`, ou une URL refusée, est permanent : la
+même livraison échoue de la même façon. Un `408`, un `429`, un `5xx`, une absence de réponse ou des clés indisponibles
+valent une nouvelle tentative, avec le même identifiant, selon le calendrier de l'application — une stratégie de
+nouvelles tentatives de Messenger, une boîte d'envoi et un planificateur —, dans la fenêtre de déduplication du
+récepteur.
+
+### L'attente que demande un récepteur
+
+Un récepteur qui limite son débit, ou qui est en panne pour un moment, peut dire quand revenir par `Retry-After`, en
+nombre de secondes ou en date HTTP. `DeliveryFailed::$retryAfter` la donne en secondes pour une réponse qui vaut une
+nouvelle tentative : ne réessayez pas plus tôt. Elle est nulle quand l'en-tête est absent ou illisible, ou ne demande
+aucune attente, et d'un jour au plus, pour qu'un récepteur ne puisse pas laisser ses livraisons des années dans une
+file.
+
+```php
+$delay = max($schedule->delay($attempt), $failed->retryAfter ?? 0);
+```
+
+Chaque attente est journalisée au niveau `notice` par le service `logger`, quand l'application en a un, avec
+l'identifiant de la livraison, le code d'état et les secondes ; ni l'URL du récepteur ni l'en-tête tel qu'il a été
+reçu ne le sont.
 
 L'URL d'un récepteur contient souvent le secret du récepteur, dans son chemin ou sa requête, et le client HTTP écrit
 l'URL dans ses erreurs de transport. Le message d'une `DeliveryFailed` montre donc chaque URL comme
@@ -118,6 +136,11 @@ Les services du composant sont décorés, non remplacés :
   URL que `WebhookSender` refuse, sous les mêmes `allow_plain_http` et `allow_localhost`, et échoue avec la même
   `DeliveryFailed` : une réponse hors de `2xx` donne son état, l'absence de réponse l'erreur de transport, chaque URL
   réduite à son origine ;
+- avec `symfony/messenger` installé, son `webhook.messenger.send_handler` est enveloppé dans
+  `RetryAfterSendWebhookHandler` : quand le récepteur demande [une attente](#lattente-que-demande-un-récepteur), la
+  nouvelle tentative du message est retardée d'autant, au lieu du délai de la stratégie de nouvelles tentatives, dont
+  `max_retries` borne toujours les tentatives. Le gestionnaire échoue alors avec la
+  `RecoverableMessageHandlingException` de Messenger, dont l'exception précédente est la `DeliveryFailed` ;
 - sauf avec `allow_private_networks: true`, la protection propre au composant est activée,
   `webhook.no_private_network.enabled: true` : son `webhook.http_client` enveloppe le client HTTP du transport dans
   `NoPrivateNetworkHttpClient`, qui refuse un hôte qui se résout en une adresse de bouclage, privée, de lien local ou
@@ -154,7 +177,7 @@ compris les refusées.
 | Requiert | `symfony/http-client` | `symfony/webhook`, `webhook_transport: true` |
 | Entrée | Les octets exacts à signer et à envoyer | Un `RemoteEvent`, sérialisé en JSON par le composant |
 | Identifiant de livraison | Généré, ou celui de la première tentative pour une nouvelle tentative | L'identifiant de l'événement |
-| Nouvelles tentatives | Le calendrier de l'application, d'après `DeliveryFailed::$retryable` | La stratégie de nouvelles tentatives de Messenger pour `SendWebhookMessage` |
+| Nouvelles tentatives | Le calendrier de l'application, d'après `DeliveryFailed::$retryable` et `$retryAfter` | La stratégie de nouvelles tentatives de Messenger pour `SendWebhookMessage`, son délai remplacé par l'attente que demande le récepteur |
 | Assertions de test | Celles du client HTTP | `WebhookAssertionsTrait` |
 
 Utilisez `WebhookSender` quand l'application construit elle-même le corps, a besoin d'autres en-têtes, ou réessaie

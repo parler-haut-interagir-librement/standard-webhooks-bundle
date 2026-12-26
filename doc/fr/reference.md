@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=cdf61c43bb0050d5f280e6017df6c6fed9a33d0bcc09b55c6fe3f1f7c9a629f1 -->
+<!-- phil-dev source-sha256=d823fac4bdc55403bb60cf428911c14360146ed948fc58e2cf5ce46545663c56 -->
 # Référence
 
 | Type | Genre | Rôle |
@@ -13,11 +13,12 @@
 | `Infrastructure\Http\WebhookSender` | service | Une tentative signée par le client HTTP de Symfony, vers des URL `https` hors des réseaux privés, sauf permission |
 | `Infrastructure\Webhook\StandardWebhooksRequestSigner` | `RequestConfiguratorInterface` de `symfony/webhook` | À la place de `webhook.signer` : le corps sérialisé, signé avec les clés de la `SigningKeySource` et l'identifiant de l'événement ; `SUBSCRIBER_SECRET`, le seul secret donné à un abonné |
 | `Infrastructure\Webhook\GuardedWebhookTransport` | `TransportInterface` de `symfony/webhook` | Autour de `webhook.transport` : les URL que `WebhookSender` refuse, refusées ; les échecs en `DeliveryFailed` |
-| `Infrastructure\Http\DeliveryFailed` | exception, une `WebhookException` | Une livraison non confirmée, refusée, ou non signée faute de ses clés : son identifiant, l'état s'il y en a un, si elle est `retryable`, et la `cause`, la classe d'une erreur de transport ou de celle du magasin |
+| `Infrastructure\Http\DeliveryFailed` | exception, une `WebhookException` | Une livraison non confirmée, refusée, ou non signée faute de ses clés : son identifiant, l'état s'il y en a un, si elle est `retryable`, les secondes à attendre d'abord si le récepteur en demande, `retryAfter`, et la `cause`, la classe d'une erreur de transport ou de celle du magasin |
 | `Infrastructure\Doctrine\DbalProcessedWebhooks` | `ProcessedWebhookRepository` | Les identifiants traités d'un récepteur dans leur table ; `forReceiver()`, `purge()` |
 | `Infrastructure\Doctrine\ProcessedWebhookTable` | schéma | `phil_standard_webhooks_processed`, à clé le récepteur et l'identifiant |
 | `Infrastructure\Doctrine\ProcessedWebhookSchemaListener` | écouteur Doctrine | La table dans le schéma de l'ORM |
 | `Infrastructure\Messenger\PurgeProcessedWebhooksHandler` | handler Messenger | Oublie les identifiants traités depuis plus longtemps que la rétention |
+| `Infrastructure\Messenger\RetryAfterSendWebhookHandler` | gestionnaire Messenger, autour de `webhook.messenger.send_handler` | La nouvelle tentative d'un `SendWebhookMessage` retardée de l'attente que demande son récepteur, dans les `max_retries` de la stratégie |
 | `Infrastructure\Scheduler\ProcessedWebhooksSchedule` | `ScheduleProviderInterface` de `symfony/scheduler` | La planification `phil_standard_webhooks` : `PurgeProcessedWebhooks` une fois par jour |
 | `Infrastructure\Keys\CachedSigningKeySource` | `SigningKeySource` | Autour du magasin de `signing_key_source`, de `signing_key_secret` ou de `signing_key_ring` : ses clés gardées en mémoire `signing_key_lifetime` secondes, et le remplaçant `signing_key_grace` secondes de plus quand il échoue ; un échec non retenu |
 | `Infrastructure\Keys\SymfonySecretSigningKeys` | `SigningKeySource` | Les clés d'un secret du coffre de Symfony, `signing_key_secret`, séparées par des espaces ou des sauts de ligne ; révélées à chaque appel |
