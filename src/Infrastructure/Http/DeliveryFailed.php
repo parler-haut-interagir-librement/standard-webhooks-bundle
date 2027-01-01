@@ -21,7 +21,7 @@ use Throwable;
  * receiver's URL often carries its own secret in its path or query, and the HTTP client writes the URL into its
  * transport errors: the message keeps each URL as its origin alone (scheme, host and port), `/…` standing for what
  * followed, on one line of at most 500 bytes, and the transport error stays out of the exception chain, named by its
- * class in `cause`, so that neither a log nor a failed message stores the receiver's secret.
+ * class in `cause`, so that the failure never repeats the receiver's secret.
  */
 final class DeliveryFailed extends RuntimeException implements WebhookException
 {

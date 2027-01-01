@@ -40,7 +40,7 @@ final class StandardWebhooksRequestSignerTest extends TestCase
         $this->signer(new SigningKeys($current, $old), 2.5)->configure($this->event('msg_1'), StandardWebhooksRequestSigner::SUBSCRIBER_SECRET, $options);
 
         $sent = $options->toArray();
-        self::assertSame([self::BODY, 0, 2.5], [$sent['body'], $sent['max_redirects'], $sent['timeout']]);
+        self::assertSame([self::BODY, 0, 2.5, 2.5], [$sent['body'], $sent['max_redirects'], $sent['timeout'], $sent['max_duration']]);
         self::assertIsArray($sent['headers']);
         /** @var array<string, string> $headers */
         $headers = $sent['headers'];
@@ -61,6 +61,7 @@ final class StandardWebhooksRequestSignerTest extends TestCase
         new StandardWebhooksRequestSigner(new Signer(), new SigningKeys(HmacSecret::generate()), new MockClock(self::NOW))->configure($this->event('msg_1'), StandardWebhooksRequestSigner::SUBSCRIBER_SECRET, $options);
 
         self::assertSame(10.0, $options->toArray()['timeout']);
+        self::assertSame(10.0, $options->toArray()['max_duration']);
     }
 
     /**

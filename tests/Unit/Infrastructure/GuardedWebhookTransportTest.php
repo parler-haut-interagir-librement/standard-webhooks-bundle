@@ -88,6 +88,13 @@ final class GuardedWebhookTransportTest extends TestCase
         yield 'credentials' => ['https://user:pass@hooks.example/', false, false, $https];
         yield 'localhost' => ['https://localhost/hook', false, false, $https];
         yield 'under localhost' => ['http://app.localhost/hook', true, false, $http];
+        $port = "the receiver's URL names a port that is not allowed";
+
+        yield 'another port' => ['https://hooks.example:8443/hook', false, false, $port];
+        yield 'the port of SSH' => ['https://hooks.example:22/', false, false, $port];
+        yield 'the port of Redis' => ['https://hooks.example:6379/', false, false, $port];
+        yield 'another port over plain http' => ['http://hooks.example:8080/hook', true, true, $port];
+        yield 'a host that ends as localhost does' => ['http://notlocalhost.example:8000/hook', true, true, $port];
         yield 'not a URL' => ['hooks.example/hook', false, false, $https];
     }
 
@@ -115,6 +122,18 @@ final class GuardedWebhookTransportTest extends TestCase
         $transport->send(new Subscriber('http://app.localhost/hook', self::SECRET), $this->event());
 
         self::assertSame(2, $client->getRequestsCount());
+    }
+
+    public function testTheAllowedPortsReplaceTheDefaultOnes(): void
+    {
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('', ['http_code' => 204]));
+        $transport = new GuardedWebhookTransport($this->transport($client), allowedPorts: [8443]);
+
+        $transport->send(new Subscriber('https://hooks.example:8443/hook', self::SECRET), $this->event());
+        self::assertSame(1, $client->getRequestsCount());
+
+        $this->expectException(DeliveryFailed::class);
+        $transport->send(new Subscriber('https://hooks.example/hook', self::SECRET), $this->event());
     }
 
     public function testPlainHttpAndLocalhostAreRefusedByDefault(): void

@@ -6,6 +6,37 @@ All notable changes to `phil/standard-webhooks-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.9.0-alpha - 2027-01-01
+
+### Security
+
+- `WebhookSender::send()` takes the keys of one receiver, `$keys`, in place of the common ones: receivers that shared a
+  `whsec_` secret could sign false deliveries to each other. The documentation says so
+  ([several receivers](doc/sending.md#several-receivers)).
+- **Break.** Deliveries go to ports 80 and 443 only: a third party's URL could reach another service of a public host.
+  List the others in `allowed_ports`. `localhost`, when allowed, keeps any port.
+
+- A delivery lasts ten seconds at most in all: only the silence of the receiver was bounded, so that one answering a
+  little at a time could hold a worker, and the deliveries of the others with it.
+- The documentation says where the whole URL of a receiver, and the secret it may carry, is still written: the
+  `http_client` channel of the logs, and the `SendWebhookMessage` in the queue. It promised that no log held it. See
+  [the setting of Monolog](doc/sending.md).
+
+### Changed
+
+- The development requirements accept `phil/secrets-rotation-bundle` 0.3, the minor version its main branch opens, as
+  well as 0.2.
+- The upgrade from 0.1 advises a backup, and says when going back fails.
+
+### Fixed
+
+- With `webhook_transport: true`, a delivery refused for good, by a `404`, a `410`, another `4xx` than `408` and `429`,
+  a redirect or a URL the sender refuses, is no longer retried: the handler throws Messenger's
+  `UnrecoverableMessageHandlingException`, whose previous exception is the `DeliveryFailed`, and the message goes to the
+  failure transport.
+- A `Retry-After` whose date does not exist, or whose day of the week is wrong, is ignored, as the documentation says:
+  it was moved to another day, and could hold a delivery for up to a day.
+
 ## 0.8.0-alpha - 2026-12-26
 
 ### Added

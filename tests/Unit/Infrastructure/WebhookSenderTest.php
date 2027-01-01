@@ -8,6 +8,7 @@ use ArrayObject;
 use DateTimeImmutable;
 use LogicException;
 use Phil\StandardWebhooks\Exception\WebhookException;
+use Phil\StandardWebhooks\Exception\WebhookRejected;
 use Phil\StandardWebhooks\FixedKeys;
 use Phil\StandardWebhooks\HmacSecret;
 use Phil\StandardWebhooks\Signer;
@@ -55,7 +56,7 @@ final class WebhookSenderTest extends TestCase
         self::assertMatchesRegularExpression('/^msg_/', $id->value);
         self::assertCount(1, $sent);
         [$method, $url, $options] = $sent[0];
-        self::assertSame(['POST', 'https://hooks.example/hook', self::BODY, 0, 2.5], [$method, $url, $options['body'], $options['max_redirects'], $options['timeout']]);
+        self::assertSame(['POST', 'https://hooks.example/hook', self::BODY, 0, 2.5, 2.5], [$method, $url, $options['body'], $options['max_redirects'], $options['timeout'], $options['max_duration']]);
         $headers = $this->headers($options['headers']);
         self::assertSame(['application/json', 'a', $id->value, (string) $now->getTimestamp()], [$headers['content-type'], $headers['x-tenant'], $headers['webhook-id'], $headers['webhook-timestamp']]);
         self::assertSame(2, substr_count($headers['webhook-signature'], 'v1,'));
@@ -76,7 +77,7 @@ final class WebhookSenderTest extends TestCase
 
         self::assertSame($id, new WebhookSender($client, new Signer(), new SigningKeys(HmacSecret::generate()), new NativeClock(), allowPrivateNetworks: true)->send('https://hooks.example/hook', self::BODY, $id, ['webhook-id' => 'msg_forged', 'Content-Type' => 'text/plain']));
         $headers = $this->headers($sent[0]['headers']);
-        self::assertSame(['msg_1', 'text/plain', 10.0], [$headers['webhook-id'], $headers['content-type'], $sent[0]['timeout']]);
+        self::assertSame(['msg_1', 'text/plain', 10.0, 10.0], [$headers['webhook-id'], $headers['content-type'], $sent[0]['timeout'], $sent[0]['max_duration']]);
         self::assertEqualsWithDelta(time(), (int) $headers['webhook-timestamp'], 5);
     }
 
@@ -111,6 +112,97 @@ final class WebhookSenderTest extends TestCase
         }
 
         self::assertSame([['notice', 'The webhook {id} was answered {status}: its receiver asks to retry after {retry_after} seconds.', ['id' => 'msg_1', 'status' => 429, 'retry_after' => 120]]], $logger->cleanLogs());
+    }
+
+    public function testEachReceiverIsSentToWithItsOwnKeys(): void
+    {
+        $sent = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$sent): MockResponse {
+            $sent[] = $options;
+
+            return new MockResponse('', ['http_code' => 204]);
+        });
+        $source = new class implements SigningKeySource {
+            public function signingKeys(): SigningKeys
+            {
+                throw new RuntimeException('The store of the common keys is down.');
+            }
+        };
+        $now = new DateTimeImmutable('2026-11-03 12:00');
+        $sender = new WebhookSender($client, new Signer(), $source, $this->clock($now), allowPrivateNetworks: true);
+        $shop = HmacSecret::generate();
+        $partner = HmacSecret::generate();
+
+        $sender->send('https://shop.example/hook', self::BODY, keys: new SigningKeys($shop));
+        $sender->send('https://partner.example/hook', self::BODY, keys: new SigningKeys($partner));
+
+        $receive = function (HmacSecret $key, int $delivery) use (&$sent, $now): string {
+            $headers = $this->headers($sent[$delivery]['headers']);
+
+            return new WebhookReceiver(new FixedKeys($key), Tolerance::ofSeconds(60))->receive(WebhookHeaders::fromStrings($headers['webhook-id'], $headers['webhook-timestamp'], $headers['webhook-signature']), self::BODY, $now)->rawBody;
+        };
+        self::assertSame([self::BODY, self::BODY], [$receive($shop, 0), $receive($partner, 1)]);
+
+        $this->expectException(WebhookRejected::class);
+        $receive($shop, 1);
+    }
+
+    public function testKeysGivenEmptyDoNotFallBackOnTheCommonOnes(): void
+    {
+        $sender = new WebhookSender(new MockHttpClient(static fn (): MockResponse => self::fail('An unsigned delivery was sent.')), new Signer(), new SigningKeys(HmacSecret::generate()), new NativeClock(), allowPrivateNetworks: true);
+
+        $this->expectException(LogicException::class);
+        $sender->send('https://hooks.example/hook', self::BODY, keys: new SigningKeys());
+    }
+
+    /**
+     * @return iterable<string, array{string, list<int>, bool}>
+     */
+    public static function ports(): iterable
+    {
+        yield 'the default port of https' => ['https://hooks.example/hook', [80, 443], true];
+        yield 'the default port of https, written' => ['https://hooks.example:443/hook', [443], true];
+        yield 'the default port of http' => ['http://hooks.example/hook', [80], true];
+        yield 'the default port of http, not listed' => ['http://hooks.example/hook', [443], false];
+        yield 'the default port of https, not listed' => ['https://hooks.example/hook', [80], false];
+        yield 'another port' => ['https://hooks.example:8443/hook', [80, 443], false];
+        yield 'the port of SSH' => ['https://hooks.example:22/hook', [80, 443], false];
+        yield 'the port of Redis' => ['https://hooks.example:6379/hook', [80, 443], false];
+        yield 'another port, listed' => ['https://hooks.example:8443/hook', [443, 8443], true];
+        yield 'localhost keeps any port' => ['http://localhost:8000/hook', [443], true];
+        yield 'a name under localhost keeps any port' => ['http://app.localhost:8000/hook', [443], true];
+    }
+
+    /**
+     * @param list<int> $allowedPorts
+     */
+    #[DataProvider('ports')]
+    public function testADeliveryGoesToAnAllowedPortOnly(string $url, array $allowedPorts, bool $sent): void
+    {
+        $client = new MockHttpClient(new MockResponse('', ['http_code' => 204]));
+        $sender = new WebhookSender($client, new Signer(), new SigningKeys(HmacSecret::generate()), new NativeClock(), allowPrivateNetworks: true, allowPlainHttp: true, allowLocalhost: true, allowedPorts: $allowedPorts);
+        $failure = null;
+
+        try {
+            $sender->send($url, self::BODY, WebhookId::fromString('msg_1'));
+        } catch (DeliveryFailed $deliveryFailed) {
+            $failure = [$deliveryFailed->getMessage(), $deliveryFailed->retryable];
+        }
+
+        self::assertSame($sent ? null : ["The webhook msg_1 was not sent: the receiver's URL names a port that is not allowed.", false], $failure);
+        self::assertSame($sent ? 1 : 0, $client->getRequestsCount());
+    }
+
+    public function testByDefaultADeliveryGoesToPorts80And443Only(): void
+    {
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('', ['http_code' => 204]));
+        $sender = new WebhookSender($client, new Signer(), new SigningKeys(HmacSecret::generate()), new NativeClock(), allowPrivateNetworks: true, allowPlainHttp: true);
+        $sender->send('https://hooks.example/hook', self::BODY);
+        $sender->send('http://hooks.example/hook', self::BODY);
+        self::assertSame(2, $client->getRequestsCount());
+
+        $this->expectException(DeliveryFailed::class);
+        $sender->send('https://hooks.example:8443/hook', self::BODY);
     }
 
     public function testARedirectIsNotFollowed(): void
@@ -260,13 +352,12 @@ final class WebhookSenderTest extends TestCase
     {
         /** @var ArrayObject<int, string> $sent */
         $sent = new ArrayObject();
-        // The guard checks the host before the request — hooks.example resolves to nothing, which it refuses too — and
-        // the address the client connects to, here a private one.
+        // The guard checks the address the host resolves to before the client connects, and the one it connected to.
         $client = new MockHttpClient(static function (string $method, string $url) use ($sent, $ip): MockResponse {
             $sent->append($url);
 
             return new MockResponse('', ['http_code' => 204, 'primary_ip' => $ip]);
-        });
+        })->withOptions(['resolve' => ['hooks.example' => $ip]]);
 
         try {
             new WebhookSender($client, new Signer(), new SigningKeys(HmacSecret::generate()), new NativeClock())->send('https://hooks.example/hook', self::BODY, WebhookId::fromString('msg_1'));

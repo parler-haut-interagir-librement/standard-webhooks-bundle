@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=4192ef282fddccc134a0d2f787709dfbfe8cae0a7d58560d8ad05593b24b143a -->
+<!-- phil-dev source-sha256=2781fc43aac9c23e513cb90840649a61c11caca9cb833866907bcc789d57302c -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,37 @@
 Tous les changements notables de `phil/standard-webhooks-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.9.0-alpha - 2027-01-01
+
+### Sécurité
+
+- `WebhookSender::send()` prend les clés d'un récepteur, `$keys`, à la place des clés communes : des récepteurs qui
+  partageaient un secret `whsec_` pouvaient signer de fausses livraisons les uns aux autres. La documentation le dit
+  ([plusieurs récepteurs](doc/fr/sending.md#plusieurs-récepteurs)).
+- **Rupture.** Les livraisons ne vont qu'aux ports 80 et 443 : l'URL d'un tiers pouvait atteindre un autre service d'un
+  hôte public. Donnez les autres dans `allowed_ports`. `localhost`, quand il est permis, garde tout port.
+
+- Une livraison dure au plus dix secondes en tout : seul le silence du récepteur était borné, si bien qu'un récepteur
+  qui répondait peu à peu pouvait retenir un worker, et les livraisons des autres avec lui.
+- La documentation dit où l'URL entière d'un récepteur, et le secret qu'elle peut porter, s'écrit encore : le canal
+  `http_client` des journaux, et le `SendWebhookMessage` en file. Elle promettait qu'aucun journal ne la gardait. Voir
+  [le réglage de Monolog](doc/fr/sending.md).
+
+### Modifié
+
+- Les dépendances de développement acceptent `phil/secrets-rotation-bundle` 0.3, la version mineure qu'ouvre sa branche
+  principale, en plus de la 0.2.
+- La mise à niveau depuis la 0.1 conseille une sauvegarde, et dit quand le retour arrière échoue.
+
+### Corrigé
+
+- Avec `webhook_transport: true`, une livraison refusée pour de bon, par un `404`, un `410`, un autre `4xx` que `408` et
+  `429`, une redirection ou une URL que l'expéditeur refuse, n'est plus réessayée : le gestionnaire lève
+  `UnrecoverableMessageHandlingException` de Messenger, dont l'exception précédente est la `DeliveryFailed`, et le
+  message va au transport des échecs.
+- Un `Retry-After` dont la date n'existe pas, ou dont le jour de la semaine est faux, est ignoré, comme le dit la
+  documentation : il était déplacé à un autre jour, et pouvait retenir une livraison jusqu'à un jour.
 
 ## 0.8.0-alpha - 2026-12-26
 

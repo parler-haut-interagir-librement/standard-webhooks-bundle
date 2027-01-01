@@ -8,8 +8,10 @@ use Phil\StandardWebhooks\WebhookId;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\DeliveryFailed;
 use Phil\StandardWebhooksBundle\Infrastructure\Messenger\RetryAfterSendWebhookHandler;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
+use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\RemoteEvent\RemoteEvent;
 use Symfony\Component\Webhook\Messenger\SendWebhookHandler;
 use Symfony\Component\Webhook\Messenger\SendWebhookMessage;
@@ -50,6 +52,31 @@ final class RetryAfterSendWebhookHandlerTest extends TestCase
             self::fail('The delivery was acknowledged.');
         } catch (DeliveryFailed $deliveryFailed) {
             self::assertSame($failure, $deliveryFailed);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{DeliveryFailed}>
+     */
+    public static function permanentFailures(): iterable
+    {
+        $id = WebhookId::fromString('msg_1');
+
+        foreach ([301, 400, 404, 410] as $status) {
+            yield (string) $status => [DeliveryFailed::answered($id, $status)];
+        }
+
+        yield 'a refused URL' => [DeliveryFailed::refused($id, "the receiver's URL is not an https URL to a host name")];
+    }
+
+    #[DataProvider('permanentFailures')]
+    public function testAPermanentFailureIsNotRetried(DeliveryFailed $failure): void
+    {
+        try {
+            $this->handler($this->transport($failure))($this->message());
+            self::fail('The delivery was acknowledged.');
+        } catch (UnrecoverableMessageHandlingException $unrecoverableMessageHandlingException) {
+            self::assertSame([$failure, $failure->getMessage()], [$unrecoverableMessageHandlingException->getPrevious(), $unrecoverableMessageHandlingException->getMessage()]);
         }
     }
 

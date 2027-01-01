@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=d823fac4bdc55403bb60cf428911c14360146ed948fc58e2cf5ce46545663c56 -->
+<!-- phil-dev source-sha256=3f22afe15d2e9522a89689e19f9b5a72fec82c4baea09f18e3852ea401aeb066 -->
 # Référence
 
 | Type | Genre | Rôle |
@@ -18,7 +18,7 @@
 | `Infrastructure\Doctrine\ProcessedWebhookTable` | schéma | `phil_standard_webhooks_processed`, à clé le récepteur et l'identifiant |
 | `Infrastructure\Doctrine\ProcessedWebhookSchemaListener` | écouteur Doctrine | La table dans le schéma de l'ORM |
 | `Infrastructure\Messenger\PurgeProcessedWebhooksHandler` | handler Messenger | Oublie les identifiants traités depuis plus longtemps que la rétention |
-| `Infrastructure\Messenger\RetryAfterSendWebhookHandler` | gestionnaire Messenger, autour de `webhook.messenger.send_handler` | La nouvelle tentative d'un `SendWebhookMessage` retardée de l'attente que demande son récepteur, dans les `max_retries` de la stratégie |
+| `Infrastructure\Messenger\RetryAfterSendWebhookHandler` | gestionnaire Messenger, autour de `webhook.messenger.send_handler` | La nouvelle tentative d'un `SendWebhookMessage` retardée de l'attente que demande son récepteur, dans les `max_retries` de la stratégie ; aucune pour un échec permanent |
 | `Infrastructure\Scheduler\ProcessedWebhooksSchedule` | `ScheduleProviderInterface` de `symfony/scheduler` | La planification `phil_standard_webhooks` : `PurgeProcessedWebhooks` une fois par jour |
 | `Infrastructure\Keys\CachedSigningKeySource` | `SigningKeySource` | Autour du magasin de `signing_key_source`, de `signing_key_secret` ou de `signing_key_ring` : ses clés gardées en mémoire `signing_key_lifetime` secondes, et le remplaçant `signing_key_grace` secondes de plus quand il échoue ; un échec non retenu |
 | `Infrastructure\Keys\SymfonySecretSigningKeys` | `SigningKeySource` | Les clés d'un secret du coffre de Symfony, `signing_key_secret`, séparées par des espaces ou des sauts de ligne ; révélées à chaque appel |

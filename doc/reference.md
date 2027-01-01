@@ -17,7 +17,7 @@
 | `Infrastructure\Doctrine\ProcessedWebhookTable` | schema | `phil_standard_webhooks_processed`, keyed by the receiver and the id |
 | `Infrastructure\Doctrine\ProcessedWebhookSchemaListener` | Doctrine listener | The table in the ORM's schema |
 | `Infrastructure\Messenger\PurgeProcessedWebhooksHandler` | Messenger handler | Forgets the ids processed longer ago than the retention |
-| `Infrastructure\Messenger\RetryAfterSendWebhookHandler` | Messenger handler, around `webhook.messenger.send_handler` | The retry of a `SendWebhookMessage` delayed by the wait its receiver asks for, within the `max_retries` of the strategy |
+| `Infrastructure\Messenger\RetryAfterSendWebhookHandler` | Messenger handler, around `webhook.messenger.send_handler` | The retry of a `SendWebhookMessage` delayed by the wait its receiver asks for, within the `max_retries` of the strategy; none for a permanent failure |
 | `Infrastructure\Scheduler\ProcessedWebhooksSchedule` | `ScheduleProviderInterface` of `symfony/scheduler` | The schedule `phil_standard_webhooks`: `PurgeProcessedWebhooks` once a day |
 | `Infrastructure\Keys\CachedSigningKeySource` | `SigningKeySource` | Around the store of `signing_key_source`, `signing_key_secret` or `signing_key_ring`: its keys kept in memory for `signing_key_lifetime` seconds, and standing in for it `signing_key_grace` seconds more when it fails; a failure not remembered |
 | `Infrastructure\Keys\SymfonySecretSigningKeys` | `SigningKeySource` | The keys of one secret of Symfony's vault, `signing_key_secret`, separated by spaces or line breaks; revealed at each call |

@@ -17,6 +17,7 @@ use Phil\StandardWebhooksBundle\Infrastructure\Console\GenerateKeyCommand;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\DbalProcessedWebhooks;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookSchemaListener;
 use Phil\StandardWebhooksBundle\Infrastructure\Doctrine\ProcessedWebhookTable;
+use Phil\StandardWebhooksBundle\Infrastructure\Http\ReceiverAddress;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\VerifiedWebhookResolver;
 use Phil\StandardWebhooksBundle\Infrastructure\Http\WebhookSender;
 use Phil\StandardWebhooksBundle\Infrastructure\Keys\CachedSigningKeySource;
@@ -175,8 +176,19 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
                     ->info('Whether deliveries may go to localhost or under .localhost, with allow_private_networks: true in development and tests only.')
                     ->defaultFalse()
                 ->end()
+                ->arrayNode('allowed_ports')
+                    ->info('The ports deliveries may go to, 1 to 16; a list given replaces the default one. localhost, when allowed, keeps any port.')
+                    ->performNoDeepMerging()
+                    ->requiresAtLeastOneElement()
+                    ->integerPrototype()->min(1)->max(65_535)->end()
+                    ->defaultValue(ReceiverAddress::DEFAULT_PORTS)
+                    ->validate()
+                        ->ifTrue(static fn (array $ports): bool => \count($ports) > 16 || array_unique($ports, \SORT_REGULAR) !== $ports)
+                        ->thenInvalid('The allowed_ports are 16 ports at most, each listed once: %s.')
+                    ->end()
+                ->end()
                 ->booleanNode('webhook_transport')
-                    ->info("Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and sends where WebhookSender sends, under the same allow_* options; true also sets the component's signature_format to standard and, without allow_private_networks, enables its no_private_network, unless the application sets its own.")
+                    ->info("Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and sends where WebhookSender sends, under the same allow_* and allowed_ports options; true also sets the component's signature_format to standard and, without allow_private_networks, enables its no_private_network, unless the application sets its own.")
                     ->defaultFalse()
                     ->validate()
                         ->ifTrue(static fn (mixed $enabled): bool => true === $enabled && !interface_exists(TransportInterface::class))
@@ -275,6 +287,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->arg('$allowPrivateNetworks', $config['allow_private_networks'])
             ->arg('$allowPlainHttp', $config['allow_plain_http'])
             ->arg('$allowLocalhost', $config['allow_localhost'])
+            ->arg('$allowedPorts', $config['allowed_ports'])
             ->arg('$logger', new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE))
             ->public();
 
@@ -399,6 +412,7 @@ final class PhilStandardWebhooksBundle extends AbstractBundle
             ->args([new Reference('.inner')])
             ->arg('$allowPlainHttp', $config['allow_plain_http'])
             ->arg('$allowLocalhost', $config['allow_localhost'])
+            ->arg('$allowedPorts', $config['allowed_ports'])
             ->arg('$clock', $clock)
             ->arg('$logger', new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE));
 

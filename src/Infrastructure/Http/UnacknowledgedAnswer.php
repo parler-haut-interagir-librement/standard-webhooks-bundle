@@ -67,6 +67,7 @@ final readonly class UnacknowledgedAnswer
 
         $date = DateTimeImmutable::createFromFormat(self::HTTP_DATE, $value, new DateTimeZone('UTC'));
 
-        return false === $date ? null : $date->getTimestamp() - $this->clock->now()->getTimestamp();
+        // PHP moves an impossible date, or one whose weekday is wrong, to another day.
+        return false === $date || $date->format(self::HTTP_DATE) !== $value ? null : $date->getTimestamp() - $this->clock->now()->getTimestamp();
     }
 }

@@ -60,6 +60,11 @@ $processed->purge($clock->now()->modify('-7 days'));
 
 ## Upgrading from 0.1
 
+Back up the table before the migration. Going back can fail: once two receivers have processed the same id, the former
+primary key, `id` alone, refuses the rows.
+`SELECT id FROM phil_standard_webhooks_processed GROUP BY id HAVING COUNT(*) > 1` lists them. Going back to 0.1 needs
+the former table, and the ids processed since the backup are then forgotten: a delivery sent again is processed again.
+
 The table gains the column `receiver`, and its primary key becomes `(receiver, id)`. `doctrine:migrations:diff` writes
 the migration from the schema listener; review it, or write it by hand:
 

@@ -1,8 +1,9 @@
-<!-- phil-dev source-sha256=0e18d6dfeb430535c9e6cf88ede50785426f86880f835accddd9a3d62a61d0e3 -->
+<!-- phil-dev source-sha256=9b4dee3c6f199304a4933e03ba1d18b8f4b55f512aa66c29809eb03a043fda3d -->
 # Envoi
 
 `WebhookSender::send()` fait une tentative d'une livraison : le corps, signé avec les clés de signature configurées à
-l'heure courante, est envoyé en `POST` JSON qui ne suit aucune redirection et attend au plus dix secondes.
+l'heure courante, est envoyé en `POST` JSON qui ne suit aucune redirection et dure au plus dix secondes, quel que
+soit le rythme du récepteur.
 
 ```php
 use Phil\StandardWebhooksBundle\Infrastructure\Http\{DeliveryFailed, WebhookSender};
@@ -23,6 +24,7 @@ try {
 | `$body` | Les octets exacts signés et envoyés |
 | `$id` | `null` pour une nouvelle livraison, qui reçoit `WebhookId::generate()` ; **l'identifiant de la première tentative pour une nouvelle tentative**, pour que la déduplication du récepteur l'absorbe |
 | `$headers` | Des en-têtes de plus ; `Content-Type` remplace `application/json`, les trois en-têtes de signature ne peuvent pas être remplacés |
+| `$keys` | Les `SigningKeys` propres au récepteur, à la place des clés communes : voyez [Plusieurs récepteurs](#plusieurs-récepteurs) |
 
 Il retourne l'identifiant de la livraison ; il lance `DeliveryFailed` quand le récepteur répond hors de `2xx`, ne répond
 pas, ou a une URL que l'expéditeur refuse, ou quand le magasin des clés de signature échoue au-delà de leur délai de
@@ -38,7 +40,7 @@ Un récepteur qui limite son débit, ou qui est en panne pour un moment, peut di
 nombre de secondes ou en date HTTP. `DeliveryFailed::$retryAfter` la donne en secondes pour une réponse qui vaut une
 nouvelle tentative : ne réessayez pas plus tôt. Elle est nulle quand l'en-tête est absent ou illisible, ou ne demande
 aucune attente, et d'un jour au plus, pour qu'un récepteur ne puisse pas laisser ses livraisons des années dans une
-file.
+file. Une date qui n'existe pas, ou dont le jour de la semaine est faux, est illisible.
 
 ```php
 $delay = max($schedule->delay($attempt), $failed->retryAfter ?? 0);
@@ -52,8 +54,23 @@ L'URL d'un récepteur contient souvent le secret du récepteur, dans son chemin 
 l'URL dans ses erreurs de transport. Le message d'une `DeliveryFailed` montre donc chaque URL comme
 `Phil\Url\ShownAddress`, par sa seule origine — `https://hooks.example.com/…`, avec le port quand il y en a un, `/…`
 tenant lieu de ce qui suivait —, sur une seule ligne d'au plus 500 octets, et l'erreur de transport n'est pas son
-exception précédente : `DeliveryFailed::$cause` en nomme la classe. Un journal ou un message Messenger en échec garde
-l'échec sans le secret du récepteur.
+exception précédente : `DeliveryFailed::$cause` en nomme la classe. L'échec, où qu'il soit journalisé ou
+gardé, ne répète jamais le secret du récepteur.
+
+Deux autres endroits contiennent l'URL entière. Le client HTTP de Symfony l'écrit au niveau `info`, sur le canal
+`http_client`, à chaque requête et à chaque réponse : exclure ce canal des gestionnaires qui gardent les journaux, y
+compris ceux qui écrivent toutes les lignes dès qu'une erreur survient. Et avec
+[`webhook.transport`](#par-le-composant-webhook), un `SendWebhookMessage` en file ou en échec porte l'abonné, URL
+comprise : qui lit la file, ou le transport des échecs, la lit.
+
+```yaml
+# config/packages/monolog.yaml
+when@prod:
+    monolog:
+        handlers:
+            main:
+                channels: ['!event', '!http_client']
+```
 
 ## Des URL de récepteurs données par d'autres
 
@@ -70,6 +87,9 @@ code d'état ou l'erreur de transport revenant comme réponse. L'expéditeur, pa
   que soit la configuration. Nommez un récepteur du réseau interne par un nom d'hôte, `hooks.internal.example`.
   `localhost` et les noms sous `.localhost` sont aussi refusés à moins de `allow_localhost: true`, pour un récepteur
   du poste de développement, qui a alors aussi besoin de `allow_private_networks: true` ;
+- n'envoie qu'aux ports 80 et 443, pour que l'URL ne puisse pas atteindre un autre service d'un hôte public ;
+  `allowed_ports: [443, 8443]` remplace la liste. Un autre port est refusé de la même façon, `the receiver's URL names a
+  port that is not allowed`. `localhost`, quand il est permis, garde tout port ;
 - enveloppe le client HTTP dans le `NoPrivateNetworkHttpClient` de Symfony, qui refuse un hôte qui se résout en une
   adresse de bouclage, privée, de lien local ou réservée, avant que rien ne soit envoyé : un `DeliveryFailed` sans
   état, dont le message dit que l'hôte `is blocked`. `allow_private_networks: true` retire la protection ; il a
@@ -82,6 +102,25 @@ Sans le service `http_client` (`framework.http_client`), `send()` lance une `Log
 aussi. Les clés de signature peuvent venir d'un magasin distant, ou d'un secret du coffre de Symfony, plutôt que de
 `signing_keys` : voyez
 [Configuration](configuration.md#des-clés-de-signature-dans-un-magasin-distant).
+
+## Plusieurs récepteurs
+
+Chaque livraison est signée avec les mêmes `signing_keys`, quel que soit son destinataire, à moins d'en donner d'autres à
+`send()`. **Ne donnez jamais un même secret `whsec_` à deux récepteurs** : chacun pourrait signer une fausse livraison à
+l'autre. Donnez à chaque récepteur sa propre clé par `$keys`. Lisez-la dans votre coffre au moment d'envoyer, jamais dans
+le message :
+
+```php
+use Phil\StandardWebhooksBundle\Application\SigningKeys;
+
+$sender->send($receiverUrl, $body, $id, keys: SigningKeys::fromStrings([$receiverKey]));
+```
+
+Avec une clé `whsk_` commune à plusieurs, un récepteur ne peut pas signer, mais il peut transmettre telle quelle une
+livraison reçue, et l'autre l'accepte tant que son horodatage est dans la tolérance. Mettez une `audience` dans le corps,
+différente pour chaque récepteur, et que chacun exige la sienne. `webhook.transport` signe toujours avec les clés
+communes : une clé dans un `Subscriber` voyagerait avec chaque message en file. Employez-y une clé `whsk_` et une
+`audience`.
 
 ## Par le composant Webhook
 
@@ -103,7 +142,7 @@ use Symfony\Component\Webhook\Messenger\SendWebhookMessage;
 use Symfony\Component\Webhook\Subscriber;
 
 $subscriber = new Subscriber('https://shop.example/webhooks', StandardWebhooksRequestSigner::SUBSCRIBER_SECRET);
-$event = new RemoteEvent('invoice.paid', 'msg_2Lh7Xk', ['timestamp' => $now->format(DATE_RFC3339), 'data' => ['id' => 'inv_1']]);
+$event = new RemoteEvent('invoice.paid', 'msg_2Lh7Xk', ['timestamp' => $now->format(DATE_RFC3339), 'data' => ['id' => 'inv_1'], 'audience' => 'shop']);
 
 $bus->dispatch(new SendWebhookMessage($subscriber, $event));   // or $transport->send($subscriber, $event)
 ```
@@ -131,16 +170,20 @@ Les services du composant sont décorés, non remplacés :
   sérialisé avec chaque clé de signature configurée, à l'heure de l'horloge, avec l'identifiant de l'événement comme
   `webhook-id` : le même identifiant à chaque tentative d'un même événement, que la déduplication du récepteur
   absorbe. Les trois en-têtes de signature remplacent tout en-tête du même nom, quelle que soit sa casse ; la requête
-  ne suit aucune redirection et attend au plus dix secondes ;
+  ne suit aucune redirection et dure au plus dix secondes ;
 - son `webhook.transport` est enveloppé, au plus près du client HTTP, dans `GuardedWebhookTransport`, qui refuse les
-  URL que `WebhookSender` refuse, sous les mêmes `allow_plain_http` et `allow_localhost`, et échoue avec la même
+  URL que `WebhookSender` refuse, sous les mêmes `allow_plain_http`, `allow_localhost` et `allowed_ports`, et échoue avec la même
   `DeliveryFailed` : une réponse hors de `2xx` donne son état, l'absence de réponse l'erreur de transport, chaque URL
   réduite à son origine ;
 - avec `symfony/messenger` installé, son `webhook.messenger.send_handler` est enveloppé dans
   `RetryAfterSendWebhookHandler` : quand le récepteur demande [une attente](#lattente-que-demande-un-récepteur), la
   nouvelle tentative du message est retardée d'autant, au lieu du délai de la stratégie de nouvelles tentatives, dont
   `max_retries` borne toujours les tentatives. Le gestionnaire échoue alors avec la
-  `RecoverableMessageHandlingException` de Messenger, dont l'exception précédente est la `DeliveryFailed` ;
+  `RecoverableMessageHandlingException` de Messenger, dont l'exception précédente est la `DeliveryFailed`. Un échec qui
+  n'est pas `retryable` n'est pas réessayé : le gestionnaire échoue avec `UnrecoverableMessageHandlingException`, et le
+  message va tout de suite au transport des échecs, d'où `messenger:failed:retry` peut le renvoyer. Sans transport des
+  échecs, Messenger le retire et le journalise au niveau `critical`. Un hôte qui mène à une adresse privée est réessayé,
+  car son adresse peut changer ;
 - sauf avec `allow_private_networks: true`, la protection propre au composant est activée,
   `webhook.no_private_network.enabled: true` : son `webhook.http_client` enveloppe le client HTTP du transport dans
   `NoPrivateNetworkHttpClient`, qui refuse un hôte qui se résout en une adresse de bouclage, privée, de lien local ou
@@ -177,7 +220,7 @@ compris les refusées.
 | Requiert | `symfony/http-client` | `symfony/webhook`, `webhook_transport: true` |
 | Entrée | Les octets exacts à signer et à envoyer | Un `RemoteEvent`, sérialisé en JSON par le composant |
 | Identifiant de livraison | Généré, ou celui de la première tentative pour une nouvelle tentative | L'identifiant de l'événement |
-| Nouvelles tentatives | Le calendrier de l'application, d'après `DeliveryFailed::$retryable` et `$retryAfter` | La stratégie de nouvelles tentatives de Messenger pour `SendWebhookMessage`, son délai remplacé par l'attente que demande le récepteur |
+| Nouvelles tentatives | Le calendrier de l'application, d'après `DeliveryFailed::$retryable` et `$retryAfter` | La stratégie de nouvelles tentatives de Messenger pour `SendWebhookMessage`, son délai remplacé par l'attente que demande le récepteur ; aucune pour un échec permanent |
 | Assertions de test | Celles du client HTTP | `WebhookAssertionsTrait` |
 
 Utilisez `WebhookSender` quand l'application construit elle-même le corps, a besoin d'autres en-têtes, ou réessaie

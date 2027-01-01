@@ -35,6 +35,7 @@ use Phil\StandardWebhooksBundle\Infrastructure\Webhook\GuardedWebhookTransport;
 use Phil\StandardWebhooksBundle\Infrastructure\Webhook\StandardWebhooksRequestSigner;
 use Phil\StandardWebhooksBundle\PhilStandardWebhooksBundle;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\Argument\ServiceClosureArgument;
@@ -65,7 +66,7 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         $clock = new Reference('clock');
         self::assertEquals([new ServiceClosureArgument(new Reference(WebhookReceiver::class)), $clock, 4096, new Reference(AbuseReporter::class, ContainerInterface::NULL_ON_INVALID_REFERENCE)], $container->getDefinition(VerifiedWebhookResolver::class)->getArguments());
         self::assertSame([['name' => 'phil_standard_webhooks', 'before' => ['argument_resolver.request_attribute', 'doctrine.orm.entity_value_resolver']]], $container->getDefinition(VerifiedWebhookResolver::class)->getTag('controller.argument_value_resolver'));
-        self::assertEquals([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Signer::class), new Reference(SigningKeySource::class), $clock, '$allowPrivateNetworks' => true, '$allowPlainHttp' => true, '$allowLocalhost' => true, '$logger' => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE)], $container->getDefinition(WebhookSender::class)->getArguments());
+        self::assertEquals([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Signer::class), new Reference(SigningKeySource::class), $clock, '$allowPrivateNetworks' => true, '$allowPlainHttp' => true, '$allowLocalhost' => true, '$allowedPorts' => [80, 443], '$logger' => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE)], $container->getDefinition(WebhookSender::class)->getArguments());
         self::assertTrue($container->getDefinition(WebhookSender::class)->isPublic());
         self::assertTrue($container->getDefinition(GenerateKeyCommand::class)->hasTag('console.command'));
 
@@ -105,6 +106,38 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         self::assertFalse($this->load([['connection' => null]])->hasDefinition(DbalProcessedWebhooks::class));
         self::assertFalse($this->load([['connection' => null]])->hasAlias(ProcessedWebhookRepository::class));
         self::assertFalse($this->load([['connection' => null]])->hasDefinition(ProcessedWebhookSchemaListener::class));
+    }
+
+    public function testTheAllowedPortsOfTheLastFileReplaceTheOthers(): void
+    {
+        $container = $this->load([['webhook_transport' => true, 'allowed_ports' => [443, 8443]], ['allowed_ports' => [1, 65_535]]]);
+
+        self::assertSame([1, 65_535], $container->getDefinition(WebhookSender::class)->getArgument('$allowedPorts'));
+        self::assertSame([1, 65_535], $container->getDefinition(GuardedWebhookTransport::class)->getArgument('$allowedPorts'));
+        self::assertSame(range(1, 16), $this->load([['allowed_ports' => range(1, 16)]])->getDefinition(WebhookSender::class)->getArgument('$allowedPorts'));
+    }
+
+    /**
+     * @return iterable<string, array{list<int>}>
+     */
+    public static function refusedPorts(): iterable
+    {
+        yield 'none' => [[]];
+        yield 'port 0' => [[0]];
+        yield 'a port past the last one' => [[65_536]];
+        yield 'a port listed twice' => [[443, 8443, 443]];
+        yield 'more than sixteen' => [range(1, 17)];
+    }
+
+    /**
+     * @param list<int> $ports
+     */
+    #[DataProvider('refusedPorts')]
+    public function testAMalformedListOfPortsIsRefused(array $ports): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('phil_standard_webhooks.allowed_ports');
+        $this->load([['allowed_ports' => $ports]]);
     }
 
     public function testWithoutDoctrineTheIdsAreKeptElsewhere(): void
@@ -278,14 +311,14 @@ final class PhilStandardWebhooksBundleTest extends TestCase
         $transport = $container->getDefinition(GuardedWebhookTransport::class);
         self::assertSame(['webhook.transport', null, 0], $transport->getDecoratedService());
         self::assertSame([['within' => 'webhook.transport.traceable']], $transport->getTag('container.decoration_order'));
-        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => true, '$allowLocalhost' => true, '$clock' => new Reference('clock'), '$logger' => $logger], $transport->getArguments());
+        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => true, '$allowLocalhost' => true, '$allowedPorts' => [80, 443], '$clock' => new Reference('clock'), '$logger' => $logger], $transport->getArguments());
 
         $handler = $container->getDefinition(RetryAfterSendWebhookHandler::class);
         self::assertSame(['webhook.messenger.send_handler', null, 0], $handler->getDecoratedService());
         self::assertEquals([new Reference('.inner')], $handler->getArguments());
 
         $open = $this->load([['webhook_transport' => true, 'allow_private_networks' => true]]);
-        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => false, '$allowLocalhost' => false, '$clock' => new Reference('clock'), '$logger' => $logger], $open->getDefinition(GuardedWebhookTransport::class)->getArguments());
+        self::assertEquals([new Reference('.inner'), '$allowPlainHttp' => false, '$allowLocalhost' => false, '$allowedPorts' => [80, 443], '$clock' => new Reference('clock'), '$logger' => $logger], $open->getDefinition(GuardedWebhookTransport::class)->getArguments());
     }
 
     /**

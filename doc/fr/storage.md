@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=3c8628b73a19217bbedb6c7ba79b99d2645a5c4a0f322fbc518fd27afbd1a894 -->
+<!-- phil-dev source-sha256=e26686cea139c05cd8c526ffd764164be6b70463c869cd6b5db58fcc8d4f7f9a -->
 # Stockage des identifiants traités
 
 Avec DoctrineBundle, `Phil\StandardWebhooks\ProcessedWebhookRepository` est `DbalProcessedWebhooks`, sur la connexion
@@ -64,6 +64,12 @@ $processed->purge($clock->now()->modify('-7 days'));
 ```
 
 ## Mise à niveau depuis la 0.1
+
+Sauvegardez la table avant la migration. Le retour arrière peut échouer : dès que deux récepteurs ont traité le même
+identifiant, l'ancienne clé primaire, `id` seul, refuse les lignes.
+`SELECT id FROM phil_standard_webhooks_processed GROUP BY id HAVING COUNT(*) > 1` les donne. Revenir à la 0.1 demande
+l'ancienne table, et les identifiants traités depuis la sauvegarde sont alors oubliés : une livraison renvoyée est
+traitée de nouveau.
 
 La table gagne la colonne `receiver`, et sa clé primaire devient `(receiver, id)`. `doctrine:migrations:diff` écrit la
 migration à partir de l'écouteur de schéma ; relisez-la, ou écrivez-la à la main :

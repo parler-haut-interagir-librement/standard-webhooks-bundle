@@ -46,8 +46,11 @@ phil_standard_webhooks:
     allow_plain_http: false
     # Whether deliveries may go to localhost or under .localhost, with allow_private_networks. false when left out.
     allow_localhost: false
+    # The ports deliveries may go to, 1 to 16; a list given replaces the default one. localhost, when allowed, keeps
+    # any port. 80 and 443 when left out.
+    allowed_ports: [80, 443]
     # Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and
-    # sends where WebhookSender sends, under the same allow_* options; true also sets the component's
+    # sends where WebhookSender sends, under the same allow_* and allowed_ports options; true also sets the component's
     # signature_format to standard and, without allow_private_networks, enables its no_private_network, unless the
     # application sets its own. false when left out.
     webhook_transport: false
@@ -68,6 +71,9 @@ trusts, such as a test kernel at `http://localhost` with `allow_localhost`. With
 guard the deliveries of `webhook.transport` the same way, `allow_private_networks` through the component's own
 `webhook.no_private_network`, whose `allow_list` the application may set
 ([sending.md](sending.md#through-the-webhook-component)).
+
+Before the upgrade to 0.9, list in `allowed_ports` the other ports your receivers use: their deliveries are refused
+otherwise, without a retry.
 
 | Refused at build time | Message |
 |---|---|
@@ -93,6 +99,7 @@ bin/console phil:standard-webhooks:generate-key v1     # v1: one whsec_… share
 ```
 
 The command prints the keys once and keeps nothing: put the secret in the application's secret store.
+Give each receiver its own key: see [Several receivers](sending.md#several-receivers).
 
 ## The services
 

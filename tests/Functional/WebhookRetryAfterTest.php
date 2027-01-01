@@ -79,6 +79,40 @@ final class WebhookRetryAfterTest extends FunctionalTestCase
     }
 
     /**
+     * @return iterable<string, array{int}>
+     */
+    public static function permanentRefusals(): iterable
+    {
+        yield '404' => [404];
+        yield '410' => [410];
+    }
+
+    #[DataProvider('permanentRefusals')]
+    public function testADeliveryRefusedForGoodIsNotRetried(int $status): void
+    {
+        $this->answerWith($status, []);
+        $this->dispatch();
+
+        $this->consume();
+
+        self::assertCount(1, $this->queue()->getSent());
+        self::assertCount(1, $this->queue()->getRejected());
+    }
+
+    public function testAnAddressTheSenderRefusesIsNeitherCalledNorRetried(): void
+    {
+        $client = new MockHttpClient(new MockResponse(''));
+        self::getContainer()->set('http_client', $client);
+        $this->dispatch('https://127.0.0.1/hook');
+
+        $this->consume();
+
+        self::assertSame(0, $client->getRequestsCount());
+        self::assertCount(1, $this->queue()->getSent());
+        self::assertCount(1, $this->queue()->getRejected());
+    }
+
+    /**
      * @param array<array-key, mixed> $options
      */
     #[Override]
@@ -98,10 +132,10 @@ final class WebhookRetryAfterTest extends FunctionalTestCase
         self::getContainer()->set('http_client', new MockHttpClient(static fn (): MockResponse => new MockResponse('', ['http_code' => $status, 'response_headers' => $headers])));
     }
 
-    private function dispatch(): void
+    private function dispatch(string $url = 'http://localhost/webhooks'): void
     {
         $this->service('messenger.default_bus', MessageBusInterface::class)->dispatch(new SendWebhookMessage(
-            new Subscriber('http://localhost/webhooks', StandardWebhooksRequestSigner::SUBSCRIBER_SECRET),
+            new Subscriber($url, StandardWebhooksRequestSigner::SUBSCRIBER_SECRET),
             new RemoteEvent('invoice.paid', 'msg_1', ['data' => ['id' => 'inv_1']]),
         ));
     }

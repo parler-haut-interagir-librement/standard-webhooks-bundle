@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=18eae0b224963f2df80808a0ca978255a6d0701a17fcf7ba7576aee40b637836 -->
+<!-- phil-dev source-sha256=1847060c3ef0b86e533fb3f42b6c378b4e1c325f66448db863f2c96122ba5ee6 -->
 # Configuration
 
 ```yaml
@@ -47,8 +47,11 @@ phil_standard_webhooks:
     allow_plain_http: false
     # Whether deliveries may go to localhost or under .localhost, with allow_private_networks. false when left out.
     allow_localhost: false
+    # The ports deliveries may go to, 1 to 16; a list given replaces the default one. localhost, when allowed, keeps
+    # any port. 80 and 443 when left out.
+    allowed_ports: [80, 443]
     # Whether the webhook.transport service of symfony/webhook signs per Standard Webhooks with signing_keys, and
-    # sends where WebhookSender sends, under the same allow_* options; true also sets the component's
+    # sends where WebhookSender sends, under the same allow_* and allowed_ports options; true also sets the component's
     # signature_format to standard and, without allow_private_networks, enables its no_private_network, unless the
     # application sets its own. false when left out.
     webhook_transport: false
@@ -71,6 +74,9 @@ l'application elle-même fait confiance, comme un noyau de test à `http://local
 `webhook_transport: true`, elles protègent de la même façon les livraisons de `webhook.transport`,
 `allow_private_networks` par le `webhook.no_private_network` propre au composant, dont l'application peut régler
 l'`allow_list` ([sending.md](sending.md#par-le-composant-webhook)).
+
+Avant la mise à niveau vers la 0.9, donnez dans `allowed_ports` les autres ports de vos récepteurs : sans cela, leurs
+livraisons sont refusées, sans nouvelle tentative.
 
 | Refusé à la construction | Message |
 |---|---|
@@ -96,7 +102,8 @@ bin/console phil:standard-webhooks:generate-key v1     # v1: one whsec_… share
 ```
 
 La commande affiche les clés une seule fois et ne garde rien : placez le secret dans le magasin de secrets de
-l'application.
+l'application. Donnez à chaque récepteur sa propre clé : voyez
+[Plusieurs récepteurs](sending.md#plusieurs-récepteurs).
 
 ## Les services
 

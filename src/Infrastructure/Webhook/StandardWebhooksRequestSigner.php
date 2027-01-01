@@ -22,7 +22,7 @@ use Symfony\Component\Webhook\Server\RequestConfiguratorInterface;
  * serialized, signed per Standard Webhooks with the keys of the signing key source, as `WebhookSender` signs it. The
  * event's id is the `webhook-id`, the same on every attempt of one event; the timestamp is the clock's; the three
  * signature headers replace any header of the same name, whatever its case. The request follows no redirect and
- * waits `$timeout` seconds at most.
+ * lasts `$timeout` seconds at most, whatever the pace of the receiver.
  *
  * A subscriber's own secret is never a key: it would travel, serialized, with each `SendWebhookMessage` a Messenger
  * transport queues. Every subscriber is given {@see self::SUBSCRIBER_SECRET} instead, and any other secret is refused
@@ -76,7 +76,8 @@ final readonly class StandardWebhooksRequestSigner implements RequestConfigurato
         $options
             ->setHeaders([...$this->unsigned($current['headers'] ?? []), ...$signed->toArray()])
             ->setMaxRedirects(0)
-            ->setTimeout($this->timeout);
+            ->setTimeout($this->timeout)
+            ->setMaxDuration($this->timeout);
     }
 
     /**

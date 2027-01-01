@@ -49,6 +49,9 @@ final class UnacknowledgedAnswerTest extends TestCase
         yield 'a date in an obsolete form' => [429, 'Tue Nov  3 12:02:00 2026', true, null];
         yield 'a date after other words' => [429, 'after Tue, 03 Nov 2026 12:02:00 GMT', true, null];
         yield 'a date before other words' => [429, 'Tue, 03 Nov 2026 12:02:00 GMT or later', true, null];
+        yield 'a date with the wrong day of the week' => [429, 'Mon, 03 Nov 2026 12:02:00 GMT', true, null];
+        yield 'a day the month does not have' => [429, 'Sat, 31 Nov 2026 12:00:00 GMT', true, null];
+        yield 'an hour the day does not have' => [429, 'Tue, 03 Nov 2026 24:00:00 GMT', true, null];
         yield 'a date of no month' => [429, 'Tue, 03 Xyz 2026 12:02:00 GMT', true, null];
     }
 
